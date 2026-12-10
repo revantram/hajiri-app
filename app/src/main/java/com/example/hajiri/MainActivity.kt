@@ -514,11 +514,11 @@ fun FloatingLiquidDock(
         contentAlignment = Alignment.Center
     ) {
         val dockShape = RoundedCornerShape(36.dp)
-        // True translucent liquid glass fill so scrolling cards & colors remain visible behind the dock
+        // Balanced frosted liquid glass fill: soft translucency with crisp icon & label readability
         val dockBg = when {
-            palette.isOled -> Color(0x7A161A26)
-            palette.isDark -> Color(0x66161C2E)
-            else -> Color(0x57FFFFFF)
+            palette.isOled -> Color(0xCC161A26)
+            palette.isDark -> Color(0xC2141A2C)
+            else -> Color(0xBDFFFFFF)
         }
         val topRimColor = when {
             palette.isOled -> Color(0x66FFFFFF)

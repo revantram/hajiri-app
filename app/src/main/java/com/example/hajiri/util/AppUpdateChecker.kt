@@ -62,7 +62,7 @@ object AppUpdateChecker {
     private const val KEY_AUTO_CHECK = "auto_update_check_enabled"
     private const val KEY_REPO_SLUG = "github_repo_slug"
     const val DEFAULT_GITHUB_REPO = "revantram/hajiri-app"
-    private const val FALLBACK_VERSION_NAME = "1.14"
+    private const val FALLBACK_VERSION_NAME = "1.15"
     private const val MIN_VALID_APK_BYTES = 256L * 1024L
     private val VERSION_PATTERN = Regex("""\d+(?:\.\d+)*""")
 
