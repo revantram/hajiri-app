@@ -14,14 +14,11 @@ import android.text.TextPaint
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.example.hajiri.R
-import com.example.hajiri.model.CategoryExpenseBreakdown
-import com.example.hajiri.model.ExpenseCategory
 import com.example.hajiri.model.ExpenseMonthSummary
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
 import java.time.LocalDate
-import java.util.Locale
 import kotlin.math.abs
 
 data class ExpenseReportPdfData(
@@ -155,7 +152,6 @@ object ExpenseReportPdfGenerator {
         paginator.y = drawUserSection(paginator.canvas, data, paginator.y, fonts)
         paginator.y = drawSummaryCards(paginator.canvas, data.summary, paginator.y, fonts)
 
-        drawCategoryBreakdownTable(paginator, data.summary.categoryBreakdowns, fonts)
         drawExpenseEntriesTable(paginator, data.summary, fonts)
 
         paginator.finishLastPage()
@@ -304,55 +300,6 @@ object ExpenseReportPdfGenerator {
         return top + boxHeight + 20f
     }
 
-    private fun drawCategoryHeader(canvas: Canvas, startY: Float, fonts: FontSet, continued: Boolean): Float {
-        val headingPaint = makeTextPaint(Color.parseColor("#1E293B"), 12f, fonts.bold)
-        val heading = if (continued) "श्रेणीवार खर्च विवरण (जारी)" else "श्रेणीवार खर्च विवरण (Category Summary)"
-        canvas.drawText(heading, MARGIN_H, startY, headingPaint)
-
-        val y = startY + 10f
-        val headerBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FCE7F3") }
-        canvas.drawRoundRect(RectF(MARGIN_H, y, PAGE_WIDTH - MARGIN_H, y + 24f), 5f, 5f, headerBg)
-
-        val thLeft = makeTextPaint(Color.parseColor("#831843"), 9.5f, fonts.bold)
-        val thMid = makeTextPaint(Color.parseColor("#831843"), 9.5f, fonts.bold, Paint.Align.RIGHT)
-        val thRight = makeTextPaint(Color.parseColor("#831843"), 9.5f, fonts.bold, Paint.Align.RIGHT)
-        canvas.drawText("श्रेणी (Category)", MARGIN_H + 10f, y + 15.5f, thLeft)
-        canvas.drawText("प्रविष्टियाँ / %", PAGE_WIDTH - MARGIN_H - 125f, y + 15.5f, thMid)
-        canvas.drawText("राशि (Amount)", PAGE_WIDTH - MARGIN_H - 10f, y + 15.5f, thRight)
-        return y + 28f
-    }
-
-    private fun drawCategoryBreakdownTable(
-        paginator: PdfPaginator,
-        breakdowns: List<CategoryExpenseBreakdown>,
-        fonts: FontSet
-    ) {
-        paginator.ensureSpace(70f)
-        paginator.y = drawCategoryHeader(paginator.canvas, paginator.y, fonts, continued = false)
-
-        val labelPaint = makeTextPaint(Color.parseColor("#1E293B"), 10f, fonts.bold)
-        val subPaint = makeTextPaint(Color.parseColor("#64748B"), 9.5f, fonts.regular, Paint.Align.RIGHT)
-        val amtPaint = makeTextPaint(Color.parseColor("#0F172A"), 10.5f, fonts.bold, Paint.Align.RIGHT)
-        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E2E8F0")
-            strokeWidth = 0.7f
-        }
-
-        breakdowns.forEach { item ->
-            val rowHeight = 24f
-            paginator.ensureSpace(rowHeight + 4f) {
-                paginator.y = drawCategoryHeader(paginator.canvas, paginator.y, fonts, continued = true)
-            }
-            val pct = (item.percentage * 100f).toInt().coerceIn(0, 100)
-            paginator.canvas.drawText("${item.category.emoji} ${item.category.labelHindi}", MARGIN_H + 10f, paginator.y + 15f, labelPaint)
-            paginator.canvas.drawText("${item.count} बार ($pct%)", PAGE_WIDTH - MARGIN_H - 125f, paginator.y + 15f, subPaint)
-            paginator.canvas.drawText("₹${DateUtils.formatInr(item.totalAmount)}", PAGE_WIDTH - MARGIN_H - 10f, paginator.y + 15f, amtPaint)
-            paginator.y += rowHeight
-            paginator.canvas.drawLine(MARGIN_H, paginator.y, PAGE_WIDTH - MARGIN_H, paginator.y, linePaint)
-        }
-        paginator.y += 16f
-    }
-
     private fun drawExpenseListHeader(canvas: Canvas, startY: Float, totalCount: Int, fonts: FontSet, continued: Boolean): Float {
         val headingPaint = makeTextPaint(Color.parseColor("#1E293B"), 12f, fonts.bold)
         val title = if (continued) {
@@ -369,8 +316,7 @@ object ExpenseReportPdfGenerator {
         val th = makeTextPaint(Color.parseColor("#334155"), 8.8f, fonts.bold)
         val thRight = makeTextPaint(Color.parseColor("#334155"), 8.8f, fonts.bold, Paint.Align.RIGHT)
         canvas.drawText("तारीख़ व दिन", MARGIN_H + 8f, top + 14.5f, th)
-        canvas.drawText("श्रेणी", MARGIN_H + 145f, top + 14.5f, th)
-        canvas.drawText("विवरण / नोट", MARGIN_H + 255f, top + 14.5f, th)
+        canvas.drawText("विवरण / नोट", MARGIN_H + 152f, top + 14.5f, th)
         canvas.drawText("राशि", PAGE_WIDTH - MARGIN_H - 8f, top + 14.5f, thRight)
         return top + 26f
     }
@@ -392,7 +338,6 @@ object ExpenseReportPdfGenerator {
         }
 
         val textPaint = makeTextPaint(Color.parseColor("#334155"), 9f, fonts.regular)
-        val catPaint = makeTextPaint(Color.parseColor("#475569"), 9f, fonts.bold)
         val amtPaint = makeTextPaint(Color.parseColor("#DB2777"), 9.8f, fonts.bold, Paint.Align.RIGHT)
         val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#F1F5F9")
@@ -400,14 +345,11 @@ object ExpenseReportPdfGenerator {
         }
 
         val colDateX = MARGIN_H + 8f
-        val colCatX = MARGIN_H + 145f
-        val colNoteX = MARGIN_H + 255f
-        val dateColW = 132
-        val catColW = 104
-        val noteColW = (PAGE_WIDTH - MARGIN_H - colNoteX - 78f).toInt()
+        val colNoteX = MARGIN_H + 152f
+        val dateColW = 136
+        val noteColW = (PAGE_WIDTH - MARGIN_H - colNoteX - 80f).toInt()
 
         entries.forEach { expense ->
-            val category = ExpenseCategory.fromId(expense.category)
             val parsedDate = DateUtils.parseDateKey(expense.dateKey)
             val dateLabel = if (parsedDate != null) {
                 val dayName = DateUtils.HINDI_DAYS[parsedDate.dayOfWeek.value - 1]
@@ -415,14 +357,12 @@ object ExpenseReportPdfGenerator {
             } else {
                 expense.dateKey
             }
-            val catLabel = "${category.emoji} ${category.labelHindi}"
-            val noteText = expense.note.ifBlank { category.labelHindi }
+            val noteText = expense.note.ifBlank { "खर्च" }
 
             val dateLayout = buildStaticLayout(dateLabel, textPaint, dateColW)
-            val catLayout = buildStaticLayout(catLabel, catPaint, catColW)
             val noteLayout = buildStaticLayout(noteText, textPaint, noteColW)
 
-            val contentH = maxOf(dateLayout.height, maxOf(catLayout.height, noteLayout.height)).toFloat()
+            val contentH = maxOf(dateLayout.height, noteLayout.height).toFloat()
             val rowHeight = maxOf(20f, contentH + 8f)
 
             paginator.ensureSpace(rowHeight + 4f) {
@@ -430,7 +370,6 @@ object ExpenseReportPdfGenerator {
             }
 
             drawStaticLayout(paginator.canvas, dateLayout, colDateX, paginator.y + 4f)
-            drawStaticLayout(paginator.canvas, catLayout, colCatX, paginator.y + 4f)
             drawStaticLayout(paginator.canvas, noteLayout, colNoteX, paginator.y + 4f)
             paginator.canvas.drawText(
                 "₹${DateUtils.formatInr(expense.amount)}",

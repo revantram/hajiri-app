@@ -31,7 +31,7 @@ class ExpenseReportPdfGeneratorTest {
 
     @Test
     fun renderToSink_rendersHindiExpenseReportAcrossMultiplePages() {
-        val entries = (1..28).map { idx ->
+        val entries = (1..34).map { idx ->
             ExpenseRecord(
                 id = "exp_$idx",
                 amount = 120.0 + (idx * 15),
@@ -60,13 +60,19 @@ class ExpenseReportPdfGeneratorTest {
         val font = ResourcesCompat.getFont(context, R.font.noto_sans_devanagari)
         assertNotNull(font)
 
+        val drawnTexts = mutableListOf<String>()
         val bitmaps = mutableListOf<Bitmap>()
         var finishedPages = 0
         val sink = object : ExpenseReportPdfGenerator.ExpensePageSink {
             override fun startNewPage(pageNumber: Int, width: Int, height: Int): Canvas {
                 val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 bitmaps.add(bmp)
-                return Canvas(bmp)
+                return object : Canvas(bmp) {
+                    override fun drawText(text: String, x: Float, y: Float, paint: android.graphics.Paint) {
+                        drawnTexts.add(text)
+                        super.drawText(text, x, y, paint)
+                    }
+                }
             }
 
             override fun finishCurrentPage() {
@@ -78,5 +84,9 @@ class ExpenseReportPdfGeneratorTest {
         assertTrue(totalPages >= 2)
         assertEquals(totalPages, bitmaps.size)
         assertEquals(totalPages, finishedPages)
+        assertTrue(drawnTexts.none { it.contains("श्रेणी") || it.contains("Category Summary") })
+        assertTrue(drawnTexts.any { it.contains("तारीख़ व दिन") })
+        assertTrue(drawnTexts.any { it.contains("विवरण / नोट") })
+        assertTrue(drawnTexts.any { it.contains("राशि") })
     }
 }

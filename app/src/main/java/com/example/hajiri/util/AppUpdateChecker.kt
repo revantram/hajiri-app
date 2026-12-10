@@ -116,9 +116,9 @@ object AppUpdateChecker {
                 @Suppress("DEPRECATION")
                 pkgManager.getPackageInfo(context.packageName, 0)
             }
-            pkgInfo.versionName?.ifBlank { "1.7" } ?: "1.7"
+            pkgInfo.versionName?.ifBlank { "1.8" } ?: "1.8"
         } catch (_: Exception) {
-            "1.7"
+            "1.8"
         }
     }
 
