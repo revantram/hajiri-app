@@ -371,18 +371,26 @@ fun MainApp(
         // Modals & Dialogs
         val calDate = selectedCalendarDateKey
         if (calDate != null) {
+            val sitesList = viewModel.resolveSitesList(settings)
             val existingRecord = attendance[calDate]
             val existingOt = otHours[calDate] ?: 0f
+            val resolvedInitialSiteId = if (existingRecord != null) {
+                viewModel.resolveSiteForRecord(existingRecord.siteId, sitesList).id
+            } else {
+                activeSite.id
+            }
             CalendarDayDialog(
                 dateKey = calDate,
                 initialStatus = existingRecord?.status,
                 initialNote = existingRecord?.note ?: "",
                 initialOtHours = existingOt,
                 hasExistingRecord = existingRecord != null,
+                sites = sitesList,
+                initialSiteId = resolvedInitialSiteId,
                 onDismiss = { viewModel.closeCalendarDayDialog() },
                 onClear = { viewModel.clearCalendarDayAttendance(calDate) },
-                onSave = { status, note, otVal ->
-                    viewModel.saveCalendarDayAttendance(calDate, status, note, otVal)
+                onSave = { status, note, otVal, chosenSiteId ->
+                    viewModel.saveCalendarDayAttendance(calDate, status, note, otVal, chosenSiteId)
                 }
             )
         }

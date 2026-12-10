@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -56,6 +58,7 @@ import com.example.hajiri.ui.theme.StatusRed
 import com.example.hajiri.ui.theme.StatusRedBg
 import com.example.hajiri.ui.theme.StatusYellow
 import com.example.hajiri.ui.theme.StatusYellowBg
+import com.example.hajiri.ui.theme.siteColorForIndex
 import com.example.hajiri.util.AppUpdateChecker
 import com.example.hajiri.util.DailyReminderScheduler
 import com.example.hajiri.util.DateUtils
@@ -81,7 +84,11 @@ fun HomeScreen(
     val updateDownloadState by viewModel.updateDownloadState.collectAsState()
 
     val palette = LocalHajiriPalette.current
+    val sites = viewModel.resolveSitesList(settings)
+    val isMultiSite = sites.size > 1
     val activeSite = viewModel.getActiveSite(settings)
+    val activeSiteColorIndex = viewModel.siteColorIndexFor(activeSite.id, sites)
+    val activeSiteStats = stats.siteBreakdowns.firstOrNull { it.siteId == activeSite.id }
     val wageMode = WageMode.fromId(activeSite.wageMode)
 
     val todayKey by viewModel.todayKeyState.collectAsState()
@@ -297,20 +304,20 @@ fun HomeScreen(
                                             .padding(end = 10.dp)
                                     ) {
                                         Text(
-                                            text = "🎉 नया ऐप अपडेट (${availableUpdate.latestTag})",
+                                            text = "नया अपडेट ${availableUpdate.latestTag}",
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            color = palette.statusGreen
+                                            color = palette.textPrimary
                                         )
                                         Text(
-                                            text = "1 क्लिक में सीधे डाउनलोड व इंस्टॉल करें$sizeSuffix",
+                                            text = "क्या बदला है देखने के लिए टैप करें$sizeSuffix",
                                             fontSize = 11.sp,
                                             color = palette.textSecondary
                                         )
                                     }
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = palette.statusGreen,
+                                        color = palette.accent,
                                         modifier = Modifier
                                             .clickable {
                                                 viewModel.startInAppUpdateDownload(context, availableUpdate)
@@ -318,9 +325,9 @@ fun HomeScreen(
                                             .testTag("home_one_click_download_btn")
                                     ) {
                                         Text(
-                                            text = "डाउनलोड ⬇️",
+                                            text = "डाउनलोड करें",
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.Bold,
                                             color = Color.White,
                                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                                         )
@@ -328,11 +335,95 @@ fun HomeScreen(
                                 }
                                 if (dl is UpdateDownloadState.Error) {
                                     Text(
-                                        text = "⚠️ ${dl.message} — फिर से टैप करें",
+                                        text = "${dl.message} — दोबारा कोशिश करें",
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
+                                        fontWeight = FontWeight.Medium,
                                         color = palette.statusRed
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 0. Top Site Switcher Strip (Appears automatically once 2+ sites exist)
+        if (isMultiSite) {
+            item {
+                GlassCard(
+                    contentPadding = 12.dp,
+                    modifier = Modifier.testTag("home_site_switcher_card")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "🏗️ हाजिरी की साइट चुनें",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.textPrimary
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = palette.accent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .clickable { viewModel.showSitesDialog.value = true }
+                                    .testTag("home_manage_sites_btn")
+                            ) {
+                                Text(
+                                    text = "+ साइट / बदलें",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.accent,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            sites.forEachIndexed { idx, site ->
+                                val isSelected = site.id == activeSite.id
+                                val sColor = siteColorForIndex(idx)
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (isSelected) sColor.copy(alpha = 0.22f) else palette.segmentedTrackBg,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.6.dp else 1.dp,
+                                        color = if (isSelected) sColor else palette.glassBorderMid
+                                    ),
+                                    modifier = Modifier
+                                        .clickable { viewModel.switchActiveSite(site.id) }
+                                        .testTag("home_site_chip_${site.id}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(sColor, CircleShape)
+                                        )
+                                        Text(
+                                            text = if (isSelected) "✓ ${site.name}" else site.name,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (isSelected) palette.textPrimary else palette.textSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -347,38 +438,97 @@ fun HomeScreen(
         }
 
         // 3. Stats Row (3 Equal-Width Liquid Frosted Pods: हाजिरी, गैरहाजिरी, आधा दिन)
+        // Shows active site's separate attendance when multiple sites exist
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                StatCard("हाजिरी", stats.presentDays.toString(), palette.statusGreen, palette.statusGreenBg, Modifier.weight(1f))
-                StatCard("गैरहाजिरी", stats.absentDays.toString(), palette.statusRed, palette.statusRedBg, Modifier.weight(1f))
-                StatCard("आधा दिन", stats.halfDays.toString(), palette.statusYellow, palette.statusYellowBg, Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isMultiSite && activeSiteStats != null) {
+                    val activeColor = siteColorForIndex(activeSiteColorIndex)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .testTag("home_active_site_attendance_header"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .background(activeColor, CircleShape)
+                            )
+                            Text(
+                                text = "${activeSite.name} की हाजिरी",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.textPrimary
+                            )
+                        }
+                        Text(
+                            text = "कुल सभी साइट: ${stats.presentDays}P • ${stats.halfDays}½",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+
+                val shownPresent = if (isMultiSite && activeSiteStats != null) activeSiteStats.presentDays else stats.presentDays
+                val shownAbsent = if (isMultiSite && activeSiteStats != null) activeSiteStats.absentDays else stats.absentDays
+                val shownHalf = if (isMultiSite && activeSiteStats != null) activeSiteStats.halfDays else stats.halfDays
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatCard("हाजिरी", shownPresent.toString(), palette.statusGreen, palette.statusGreenBg, Modifier.weight(1f))
+                    StatCard("गैरहाजिरी", shownAbsent.toString(), palette.statusRed, palette.statusRedBg, Modifier.weight(1f))
+                    StatCard("आधा दिन", shownHalf.toString(), palette.statusYellow, palette.statusYellowBg, Modifier.weight(1f))
+                }
             }
         }
 
-        // 4. Salary Card (Apple Finance Liquid Glass)
+        // 4. Salary Card (Apple Finance Liquid Glass — Combined Earnings + Per-Site Breakdown)
         item {
-            GlassCard {
+            GlassCard(modifier = Modifier.testTag("home_monthly_earnings_card")) {
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = "💰 ", fontSize = 16.sp)
-                        Text(
-                            text = "इस महीने की कमाई",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = palette.textPrimary
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = "💰 ", fontSize = 16.sp)
+                            Text(
+                                text = "इस महीने की कमाई",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.textPrimary
+                            )
+                        }
+                        if (isMultiSite) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = palette.accent.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f))
+                            ) {
+                                Text(
+                                    text = "सभी ${sites.size} साइट जोड़कर",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.accent,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    // Top Hero Row: Total Earnings (Left) vs Net Take-Home / हाथ में आएगा (Right)
+                    // Top Hero Row: Total Combined Earnings (Left) vs Combined Net Take-Home / हाथ में आएगा (Right)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -386,7 +536,7 @@ fun HomeScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(
-                                text = "कुल कमाई",
+                                text = if (isMultiSite) "कुल कमाई (सभी साइट)" else "कुल कमाई",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.textSecondary
@@ -414,6 +564,75 @@ fun HomeScreen(
                                 fontWeight = FontWeight.ExtraBold,
                                 color = palette.accent
                             )
+                        }
+                    }
+
+                    // Per-Site Separate Earnings Breakdown when 2+ sites exist
+                    if (stats.siteBreakdowns.size > 1) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = palette.glassCardHigh.copy(alpha = if (palette.isOled) 0.85f else 0.65f),
+                            border = BorderStroke(1.dp, palette.glassBorderMid),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_site_earnings_breakdown")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "साइटवार कमाई और हाजिरी",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textSecondary
+                                )
+                                stats.siteBreakdowns.forEach { sb ->
+                                    val sColor = siteColorForIndex(sb.colorIndex)
+                                    val daysText = if (sb.workedDays % 1f == 0f) {
+                                        "${sb.workedDays.toInt()} दिन"
+                                    } else {
+                                        "${sb.workedDays} दिन"
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(9.dp)
+                                                    .background(sColor, CircleShape)
+                                            )
+                                            Text(
+                                                text = sb.siteName,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.textPrimary,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = "($daysText)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = palette.textMuted
+                                            )
+                                        }
+                                        Text(
+                                            text = "₹${DateUtils.formatInr(sb.totalEarnings)}",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = sColor
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -795,7 +1014,12 @@ fun HomeScreen(
                     AttendanceStatus.LEAVE -> Triple(palette.statusBlue, palette.statusBlueBg, palette.statusBlue)
                 }
 
-                GlassCard {
+                val entrySite = viewModel.resolveSiteForRecord(entry.value.siteId, sites)
+                val entrySiteColor = siteColorForIndex(viewModel.siteColorIndexFor(entry.value.siteId, sites))
+
+                GlassCard(
+                    modifier = Modifier.clickable { viewModel.openCalendarDayDialog(entry.key) }
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -803,16 +1027,36 @@ fun HomeScreen(
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .background(dotCol, CircleShape)
+                                .background(if (isMultiSite) entrySiteColor else dotCol, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (date != null) DateUtils.formatHindiDate(date) else entry.key,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (date != null) DateUtils.formatHindiDate(date) else entry.key,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                if (isMultiSite) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = entrySiteColor.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = entrySite.name,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = entrySiteColor,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                             val dayText = if (date != null) {
                                 val dName = DateUtils.HINDI_DAYS[date.dayOfWeek.value - 1]
                                 if (ot != null && ot > 0) "$dName • ${ot}h OT" else dName

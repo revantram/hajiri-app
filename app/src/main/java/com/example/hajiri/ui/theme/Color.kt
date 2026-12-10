@@ -238,3 +238,21 @@ val OledBlackPalette = HajiriPalette(
     otAmber = Color(0xFFF59E0B),
     otAmberBg = Color(0x26F59E0B)
 )
+
+/**
+ * High-contrast distinct colors assigned per WorkSite so all sites' attendance
+ * can be distinguished cleanly at the same time on the calendar across all 5 themes.
+ */
+val SiteColorPalette: List<Color> = listOf(
+    Color(0xFF10B981), // 0: Emerald Green (Primary site)
+    Color(0xFF3B82F6), // 1: Royal Blue (2nd site)
+    Color(0xFFA855F7), // 2: Vibrant Purple (3rd site)
+    Color(0xFFF97316), // 3: Vivid Orange (4th site)
+    Color(0xFFEC4899), // 4: Rose Pink (5th site)
+    Color(0xFF06B6D4)  // 5: Bright Cyan (6th site)
+)
+
+fun siteColorForIndex(index: Int): Color {
+    val safeIndex = if (index < 0) 0 else index % SiteColorPalette.size
+    return SiteColorPalette[safeIndex]
+}

@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -28,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -41,6 +44,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.hajiri.model.AppThemeStyle
 import com.example.hajiri.model.AttendanceStatus
 import com.example.hajiri.model.WageMode
+import com.example.hajiri.model.WorkSite
 import com.example.hajiri.ui.theme.LiquidDarkPalette
 import com.example.hajiri.ui.theme.LiquidLightPalette
 import com.example.hajiri.ui.theme.LocalHajiriPalette
@@ -54,6 +58,8 @@ import com.example.hajiri.ui.theme.StatusRedBg
 import com.example.hajiri.ui.theme.StatusRedBright
 import com.example.hajiri.ui.theme.StatusYellow
 import com.example.hajiri.ui.theme.StatusYellowBright
+import com.example.hajiri.ui.theme.siteColorForIndex
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -225,9 +231,11 @@ fun CalendarDayDialog(
     initialNote: String,
     initialOtHours: Float = 0f,
     hasExistingRecord: Boolean,
+    sites: List<WorkSite> = emptyList(),
+    initialSiteId: String = "default",
     onDismiss: () -> Unit,
     onClear: () -> Unit,
-    onSave: (status: AttendanceStatus?, note: String, otHoursValue: Float?) -> Unit
+    onSave: (status: AttendanceStatus?, note: String, otHoursValue: Float?, siteId: String) -> Unit
 ) {
     val palette = LocalHajiriPalette.current
     val parsedDate = DateUtils.parseDateKey(dateKey)
@@ -243,6 +251,11 @@ fun CalendarDayDialog(
                 AttendanceStatus.HALF -> initialStatus
                 else -> null
             }
+        )
+    }
+    var selectedSiteId by remember(dateKey, initialSiteId) {
+        mutableStateOf(
+            initialSiteId.ifBlank { sites.firstOrNull()?.id ?: "default" }
         )
     }
     var noteText by remember(dateKey) { mutableStateOf(initialNote) }
@@ -290,10 +303,63 @@ fun CalendarDayDialog(
                         ) {
                             Text(
                                 text = "हटाएं",
-                                color = StatusRed,
+                                color = palette.statusRed,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+                    }
+                }
+
+                if (sites.size > 1) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "🏗️ किस साइट की हाजिरी भरनी है?",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("cal_popup_site_selector"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sites.forEachIndexed { idx, site ->
+                            val isSelected = site.id == selectedSiteId
+                            val sColor = siteColorForIndex(idx)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isSelected) sColor.copy(alpha = 0.22f) else palette.segmentedTrackBg,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.6.dp else 1.dp,
+                                    color = if (isSelected) sColor else palette.glassBorderMid
+                                ),
+                                modifier = Modifier
+                                    .clickable { selectedSiteId = site.id }
+                                    .testTag("cal_popup_site_${site.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(sColor, CircleShape)
+                                    )
+                                    Text(
+                                        text = if (isSelected) "✓ ${site.name}" else site.name,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (isSelected) palette.textPrimary else palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -466,7 +532,7 @@ fun CalendarDayDialog(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     LiquidGlassButton(
-                        onClick = { onSave(selectedStatus, noteText, otVal) },
+                        onClick = { onSave(selectedStatus, noteText, otVal, selectedSiteId) },
                         enabled = selectedStatus != null || noteText.isNotBlank() || hasExistingRecord || otChanged || otVal > 0f,
                         containerColor = palette.accent,
                         secondaryColor = palette.accentSecondary,
@@ -1106,354 +1172,398 @@ fun AppUpdateDialog(
     onDismiss: () -> Unit
 ) {
     val palette = LocalHajiriPalette.current
-    var showRepoEditor by remember { mutableStateOf(false) }
-    var repoInput by remember(repoSlug) { mutableStateOf(repoSlug) }
+    val surfaceColor = if (palette.isDark) Color(0xF514151B) else Color(0xFAFFFFFF)
+    val subtleBoxBg = if (palette.isDark) Color(0xFF1D1F28) else Color(0xFFF4F6FA)
+    val subtleBoxBorder = if (palette.isDark) Color(0x24FFFFFF) else Color(0x140F172A)
 
     Dialog(onDismissRequest = onDismiss) {
-        LiquidGlassDialogCard(contentPadding = 22.dp) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "🔄 ऐप अपडेट",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = palette.textPrimary
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = palette.accent.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = "v$installedVersion",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = palette.accent,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = surfaceColor,
+            border = BorderStroke(1.dp, if (palette.isDark) Color(0x2AFFFFFF) else Color(0x220F172A)),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("app_update_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
                 when (updateState) {
-                    is UpdateCheckState.Checking -> {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = palette.glassCard,
-                            border = BorderStroke(1.dp, palette.glassBorderMid),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "⏳ नया अपडेट चेक किया जा रहा है...",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                    }
-
                     is UpdateCheckState.UpdateAvailable -> {
                         val info = updateState.releaseInfo
+                        val changePoints = remember(info.releaseNotes) {
+                            AppUpdateChecker.extractSimpleChangePoints(info.releaseNotes)
+                        }
+
+                        // Minimalist version pill at top
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(50),
                             color = palette.statusGreenBg,
-                            border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.45f)),
-                            modifier = Modifier.fillMaxWidth()
+                            border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.28f))
                         ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = "🎉 नया अपडेट उपलब्ध है! (${info.latestTag})",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = palette.statusGreen
-                                )
-                                Text(
-                                    text = info.releaseName,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary
-                                )
-                                if (info.releaseNotes.isNotBlank()) {
-                                    Text(
-                                        text = info.releaseNotes.take(260),
-                                        fontSize = 11.sp,
-                                        color = palette.textSecondary
-                                    )
-                                }
-                            }
+                            Text(
+                                text = "नया वर्ज़न ${info.latestTag}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.statusGreen,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
 
+                        Text(
+                            text = "नया अपडेट उपलब्ध है",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.textPrimary
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        val versionSubtext = buildString {
+                            append("मौजूदा वर्ज़न v$installedVersion → ${info.latestTag}")
+                            if (info.apkSizeBytes > 0L) {
+                                append("  •  ${AppUpdateChecker.formatBytesMb(info.apkSizeBytes)}")
+                            }
+                        }
+                        Text(
+                            text = versionSubtext,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.textSecondary
+                        )
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        // Clean, simple-language "What's new" list
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = subtleBoxBg,
+                            border = BorderStroke(1.dp, subtleBoxBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "इस अपडेट में नया क्या है",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textSecondary
+                                )
+                                changePoints.forEach { point ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 6.dp)
+                                                .size(5.dp)
+                                                .background(palette.accent, CircleShape)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = point,
+                                            fontSize = 13.sp,
+                                            lineHeight = 19.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
                         when (downloadState) {
                             is UpdateDownloadState.Downloading -> {
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = palette.accent.copy(alpha = 0.10f),
-                                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("dialog_update_download_progress")
+                                        .testTag("dialog_update_download_progress"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "⬇️ डाउनलोड हो रहा है...",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = palette.textPrimary
-                                            )
-                                            Text(
-                                                text = "${downloadState.percent}%",
-                                                fontSize = 14.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = palette.accent
-                                            )
-                                        }
-                                        LinearProgressIndicator(
-                                            progress = { (downloadState.percent / 100f).coerceIn(0f, 1f) },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(8.dp),
-                                            color = palette.accent,
-                                            trackColor = palette.progressTrackBg
+                                        Text(
+                                            text = "डाउनलोड हो रहा है...",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textPrimary
                                         )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            val sizeLabel = if (downloadState.totalBytes > 0L) {
-                                                "${AppUpdateChecker.formatBytesMb(downloadState.downloadedBytes)} / ${AppUpdateChecker.formatBytesMb(downloadState.totalBytes)}"
-                                            } else {
-                                                AppUpdateChecker.formatBytesMb(downloadState.downloadedBytes)
-                                            }
-                                            Text(
-                                                text = sizeLabel,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.textSecondary
-                                            )
-                                            Text(
-                                                text = "✕ रद्द करें",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = palette.statusRed,
-                                                modifier = Modifier
-                                                    .clickable { onCancelDownload() }
-                                                    .padding(horizontal = 6.dp, vertical = 4.dp)
-                                                    .testTag("dialog_cancel_download_btn")
-                                            )
+                                        Text(
+                                            text = "${downloadState.percent}%",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = palette.accent
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (downloadState.percent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(50)),
+                                        color = palette.accent,
+                                        trackColor = palette.progressTrackBg
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val sizeLabel = if (downloadState.totalBytes > 0L) {
+                                            "${AppUpdateChecker.formatBytesMb(downloadState.downloadedBytes)} / ${AppUpdateChecker.formatBytesMb(downloadState.totalBytes)}"
+                                        } else {
+                                            AppUpdateChecker.formatBytesMb(downloadState.downloadedBytes)
                                         }
+                                        Text(
+                                            text = sizeLabel,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textSecondary
+                                        )
+                                        Text(
+                                            text = "रद्द करें",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.statusRed,
+                                            modifier = Modifier
+                                                .clickable { onCancelDownload() }
+                                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                                .testTag("dialog_cancel_download_btn")
+                                        )
                                     }
                                 }
                             }
 
                             is UpdateDownloadState.ReadyToInstall -> {
-                                LiquidGlassButton(
+                                Button(
                                     onClick = onInstallDownloaded,
-                                    containerColor = palette.statusGreen,
-                                    secondaryColor = Color(0xFF065F46),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.statusGreen,
+                                        contentColor = Color.White
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .height(50.dp)
                                         .testTag("dialog_install_update_btn")
                                 ) {
                                     Text(
-                                        text = "📲 अभी इंस्टॉल करें (${downloadState.versionTag})",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 14.sp
+                                        text = "अभी इंस्टॉल करें",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
                                     )
                                 }
                             }
 
                             else -> {
                                 if (downloadState is UpdateDownloadState.Error) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = palette.statusRedBg,
-                                        border = BorderStroke(1.dp, palette.statusRed.copy(alpha = 0.35f)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(bottom = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = "⚠️ ${downloadState.message}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.statusRed,
-                                            modifier = Modifier.padding(10.dp)
-                                        )
-                                    }
+                                    Text(
+                                        text = downloadState.message,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = palette.statusRed,
+                                        modifier = Modifier.padding(bottom = 10.dp)
+                                    )
                                 }
-                                val sizeTag = if (info.apkSizeBytes > 0L) {
-                                    " • ${AppUpdateChecker.formatBytesMb(info.apkSizeBytes)}"
-                                } else ""
-                                LiquidGlassButton(
+                                Button(
                                     onClick = { onStartDownload(info) },
-                                    containerColor = palette.statusGreen,
-                                    secondaryColor = Color(0xFF065F46),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.accent,
+                                        contentColor = Color.White
+                                    ),
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .height(50.dp)
                                         .testTag("one_click_update_btn")
                                 ) {
                                     Text(
-                                        text = "⬇️ 1 क्लिक में डाउनलोड करें (${info.latestTag}$sizeTag)",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 14.sp
+                                        text = "नया अपडेट डाउनलोड करें",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp
                                     )
                                 }
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        TextButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.testTag("dialog_update_later_btn")
+                        ) {
+                            Text(
+                                text = "बाद में",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+
+                    is UpdateCheckState.Checking -> {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(30.dp),
+                            strokeWidth = 3.dp,
+                            color = palette.accent
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "नया अपडेट जाँचा जा रहा है...",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "मौजूदा वर्ज़न v$installedVersion",
+                            fontSize = 12.sp,
+                            color = palette.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        TextButton(onClick = onDismiss) {
+                            Text("बंद करें", color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     is UpdateCheckState.UpToDate -> {
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = palette.statusGreenBg,
-                            border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(50),
+                            color = palette.statusGreenBg
                         ) {
                             Text(
-                                text = "✅ आपका ऐप नवीनतम वर्ज़न (v${updateState.currentVersion} / ${updateState.latestTag}) पर है।",
-                                fontSize = 13.sp,
+                                text = "वर्ज़न v${updateState.currentVersion}",
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.statusGreen,
-                                modifier = Modifier.padding(14.dp)
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                             )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "ऐप बिल्कुल अपडेट है",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "अभी कोई नया अपडेट उपलब्ध नहीं है।",
+                            fontSize = 13.sp,
+                            color = palette.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Button(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text("ठीक है", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
 
                     is UpdateCheckState.Error -> {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = palette.statusRedBg,
-                            border = BorderStroke(1.dp, palette.statusRed.copy(alpha = 0.35f)),
-                            modifier = Modifier.fillMaxWidth()
+                        Text(
+                            text = "अपडेट चेक नहीं हो पाया",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = updateState.message,
+                            fontSize = 13.sp,
+                            color = palette.statusRed
+                        )
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Button(
+                            onClick = onCheckNow,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("dialog_check_update_btn")
                         ) {
-                            Text(
-                                text = "⚠️ ${updateState.message}",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.statusRed,
-                                modifier = Modifier.padding(14.dp)
-                            )
+                            Text("दोबारा चेक करें", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(onClick = onDismiss) {
+                            Text("बंद करें", color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     UpdateCheckState.Idle -> {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = subtleBoxBg
+                        ) {
+                            Text(
+                                text = "वर्ज़न v$installedVersion",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textSecondary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "नया वर्ज़न आने पर अपने आप सूचना मिलेगी और 1 क्लिक में सीधे डाउनलोड व इंस्टॉल होगा।",
+                            text = "ऐप अपडेट",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.textPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "नया वर्ज़न आने पर 1 क्लिक में डाउनलोड होगा।",
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
                             color = palette.textSecondary
                         )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Toggle Auto Check row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "ऑटो अपडेट चेक",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary
-                    )
-                    androidx.compose.material3.Switch(
-                        checked = autoCheckEnabled,
-                        onCheckedChange = onToggleAutoCheck
-                    )
-                }
-
-                Text(
-                    text = if (showRepoEditor) "▲ रिपो सेटिंग छुपाएं" else "⚙️ अपडेट स्रोत बदलें ($repoSlug)",
-                    fontSize = 11.sp,
-                    color = palette.accent,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clickable { showRepoEditor = !showRepoEditor }
-                        .padding(vertical = 6.dp)
-                )
-
-                if (showRepoEditor) {
-                    OutlinedTextField(
-                        value = repoInput,
-                        onValueChange = { repoInput = it },
-                        label = { Text("GitHub Repo (owner/repo)") },
-                        placeholder = { Text("revantram/hajiri-app") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = outlinedFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("update_repo_input")
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    LiquidGlassButton(
-                        onClick = { onSaveRepo(repoInput) },
-                        containerColor = palette.accent,
-                        secondaryColor = palette.accentSecondary,
-                        shape = RoundedCornerShape(14.dp),
-                        minHeight = 44.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("स्रोत सेव करें व चेक करें", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (updateState is UpdateCheckState.UpdateAvailable) {
-                        Arrangement.End
-                    } else {
-                        Arrangement.SpaceBetween
-                    }
-                ) {
-                    LiquidGlassOutlinedButton(
-                        onClick = onDismiss,
-                        borderColor = palette.fieldUnfocusedBorder,
-                        shape = RoundedCornerShape(14.dp),
-                        minHeight = 44.dp
-                    ) {
-                        Text("बाद में", color = palette.textPrimary, fontWeight = FontWeight.Bold)
-                    }
-                    if (updateState !is UpdateCheckState.UpdateAvailable) {
-                        LiquidGlassButton(
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Button(
                             onClick = onCheckNow,
-                            enabled = updateState !is UpdateCheckState.Checking && downloadState !is UpdateDownloadState.Downloading,
-                            containerColor = palette.accent,
-                            secondaryColor = palette.accentSecondary,
                             shape = RoundedCornerShape(14.dp),
-                            minHeight = 44.dp,
-                            modifier = Modifier.testTag("dialog_check_update_btn")
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.accent,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("dialog_check_update_btn")
                         ) {
-                            Text("🔄 अभी चेक करें", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                            Text("अपडेट चेक करें", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        TextButton(onClick = onDismiss) {
+                            Text("बाद में", color = palette.textSecondary, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

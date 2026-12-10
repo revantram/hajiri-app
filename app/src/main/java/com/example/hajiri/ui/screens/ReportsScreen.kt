@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +61,7 @@ import com.example.hajiri.ui.theme.StatusGreen
 import com.example.hajiri.ui.theme.StatusGreenBg
 import com.example.hajiri.ui.theme.StatusRed
 import com.example.hajiri.ui.theme.StatusYellow
+import com.example.hajiri.ui.theme.siteColorForIndex
 import com.example.hajiri.util.DateUtils
 import com.example.hajiri.util.SalarySlipPdfGenerator
 import com.example.hajiri.viewmodel.HajiriViewModel
@@ -243,6 +246,67 @@ fun ReportsScreen(
                 BreakdownRow("🌓 आधा दिन", "${stats.halfDays} दिन", palette.statusYellow)
                 BreakdownRow("✈️ छुट्टी", "${stats.leaveDays} दिन", palette.statusBlue)
                 BreakdownRow("⏰ ओवरटाइम", "${stats.totalOtHours} घंटे", palette.otAmber)
+                if (stats.siteBreakdowns.size > 1) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.glassCardHigh.copy(alpha = if (palette.isOled) 0.85f else 0.65f),
+                        border = BorderStroke(1.dp, palette.glassBorderMid),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reports_site_breakdown_box")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "🏗️ साइटवार कमाई (कुल ₹${DateUtils.formatInr(stats.baseEarnings + stats.otEarnings)})",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textSecondary
+                            )
+                            stats.siteBreakdowns.forEach { sb ->
+                                val sColor = siteColorForIndex(sb.colorIndex)
+                                val daysLabel = if (sb.workedDays % 1f == 0f) {
+                                    "${sb.workedDays.toInt()} दिन"
+                                } else {
+                                    "${sb.workedDays} दिन"
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .background(sColor, CircleShape)
+                                        )
+                                        Text(
+                                            text = "${sb.siteName} ($daysLabel)",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.textPrimary
+                                        )
+                                    }
+                                    Text(
+                                        text = "₹${DateUtils.formatInr(sb.totalEarnings)}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = sColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
                 BreakdownRow("💳 एडवांस", "-₹${DateUtils.formatInr(stats.totalAdvance)}", palette.expenseRed)
 
                 if (stats.previousMonthRawBalance > 0.0 && stats.previousMonthKey.isNotBlank()) {

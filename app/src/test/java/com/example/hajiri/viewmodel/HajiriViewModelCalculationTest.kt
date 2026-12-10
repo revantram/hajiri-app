@@ -194,4 +194,101 @@ class HajiriViewModelCalculationTest {
         assertEquals(350.0, food.totalAmount, 0.01)
         assertEquals(2, food.count)
     }
+
+    @Test
+    fun calculateMonthlyStats_separateSiteAttendanceAndCombinedEarnings_preservesLegacySiteWage() {
+        val site1 = WorkSite(
+            id = "default",
+            name = "मुख्य काम",
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 600.0,
+            otRate = 80.0,
+            workDays = 26
+        )
+        val site2 = WorkSite(
+            id = "site_new",
+            name = "नई साइट",
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 900.0,
+            otRate = 100.0,
+            workDays = 26
+        )
+
+        // Switching activeSiteId to site_new updates top-level dailyWage to 900.0,
+        // but legacy records (blank siteId) must still be attributed & priced under default (600/day).
+        val settingsSwitchedToSite2 = UserSettings(
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 900.0,
+            otRate = 100.0,
+            activeSiteId = "site_new",
+            sites = listOf(site1, site2)
+        )
+
+        val attendanceBeforeNewSiteWork = mapOf(
+            "2026-12-01" to AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = ""),
+            "2026-12-02" to AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "default"),
+            "2026-12-03" to AttendanceRecord(status = AttendanceStatus.HALF, siteId = ""),
+            "2026-12-04" to AttendanceRecord(status = AttendanceStatus.ABSENT, siteId = "default")
+        )
+
+        val statsInitial = HajiriViewModel.calculateMonthlyStats(
+            monthKey = "2026-12",
+            att = attendanceBeforeNewSiteWork,
+            ot = emptyMap(),
+            adv = emptyList(),
+            sett = settingsSwitchedToSite2
+        )
+
+        assertEquals(2, statsInitial.siteBreakdowns.size)
+        val bd1 = statsInitial.siteBreakdowns.first { it.siteId == "default" }
+        val bd2 = statsInitial.siteBreakdowns.first { it.siteId == "site_new" }
+
+        // Site 1 keeps its 2P, 1A, 1H = 2.5 days @ ₹600 = ₹1500
+        assertEquals(2, bd1.presentDays)
+        assertEquals(1, bd1.absentDays)
+        assertEquals(1, bd1.halfDays)
+        assertEquals(2.5f, bd1.workedDays, 0.001f)
+        assertEquals(1500.0, bd1.totalEarnings, 0.01)
+
+        // Newly added Site 2 starts with 0 separate attendance & ₹0 earnings
+        assertEquals(0, bd2.presentDays)
+        assertEquals(0, bd2.absentDays)
+        assertEquals(0, bd2.halfDays)
+        assertEquals(0.0, bd2.totalEarnings, 0.01)
+
+        // Combined earnings still reflects Site 1's ₹1500
+        assertEquals(1500.0, statsInitial.baseEarnings, 0.01)
+        assertEquals(1500.0, statsInitial.netTakeHome, 0.01)
+
+        // Now mark 1 Present + 1 Half on Site 2 (1.5 * 900 = 1350) + 2h OT on Site 2 (200)
+        val attendanceBothSites = attendanceBeforeNewSiteWork + mapOf(
+            "2026-12-05" to AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "site_new"),
+            "2026-12-06" to AttendanceRecord(status = AttendanceStatus.HALF, siteId = "site_new")
+        )
+        val otBothSites = mapOf(
+            "2026-12-05" to OvertimeRecord(dateKey = "2026-12-05", hours = 2.0, siteId = "site_new")
+        )
+
+        val statsCombined = HajiriViewModel.calculateMonthlyStats(
+            monthKey = "2026-12",
+            att = attendanceBothSites,
+            ot = otBothSites,
+            adv = listOf(AdvanceRecord(id = "a1", amount = 500.0, dateKey = "2026-12-05", siteId = "site_new")),
+            sett = settingsSwitchedToSite2
+        )
+
+        val bd1After = statsCombined.siteBreakdowns.first { it.siteId == "default" }
+        val bd2After = statsCombined.siteBreakdowns.first { it.siteId == "site_new" }
+
+        assertEquals(2, bd1After.presentDays)
+        assertEquals(1500.0, bd1After.totalEarnings, 0.01)
+        assertEquals(1, bd2After.presentDays)
+        assertEquals(1, bd2After.halfDays)
+        assertEquals(1550.0, bd2After.totalEarnings, 0.01)
+
+        // Grand combined totals: 1500 + 1350 = 2850 base, 200 OT, 500 advance -> 2550 take-home
+        assertEquals(2850.0, statsCombined.baseEarnings, 0.01)
+        assertEquals(200.0, statsCombined.otEarnings, 0.01)
+        assertEquals(2550.0, statsCombined.netTakeHome, 0.01)
+    }
 }

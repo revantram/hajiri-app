@@ -121,6 +121,21 @@ data class UserProfile(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+data class SiteMonthlyBreakdown(
+    val siteId: String,
+    val siteName: String,
+    val colorIndex: Int,
+    val presentDays: Int = 0,
+    val absentDays: Int = 0,
+    val halfDays: Int = 0,
+    val leaveDays: Int = 0,
+    val otHours: Float = 0f,
+    val baseEarnings: Double = 0.0,
+    val otEarnings: Double = 0.0,
+    val totalEarnings: Double = 0.0,
+    val workedDays: Float = 0f
+)
+
 data class MonthlyStats(
     val yearMonth: String,
     val presentDays: Int = 0,
@@ -141,7 +156,8 @@ data class MonthlyStats(
     val carryForwardAdded: Double = 0.0,
     val netTakeHome: Double = 0.0,
     val attendancePercentage: Int = 0,
-    val workedDays: Float = 0f
+    val workedDays: Float = 0f,
+    val siteBreakdowns: List<SiteMonthlyBreakdown> = emptyList()
 )
 
 enum class ExpenseCategory(

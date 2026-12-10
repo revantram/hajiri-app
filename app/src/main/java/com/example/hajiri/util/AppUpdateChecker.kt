@@ -62,7 +62,7 @@ object AppUpdateChecker {
     private const val KEY_AUTO_CHECK = "auto_update_check_enabled"
     private const val KEY_REPO_SLUG = "github_repo_slug"
     const val DEFAULT_GITHUB_REPO = "revantram/hajiri-app"
-    private const val FALLBACK_VERSION_NAME = "1.9"
+    private const val FALLBACK_VERSION_NAME = "1.10"
     private const val MIN_VALID_APK_BYTES = 256L * 1024L
     private val VERSION_PATTERN = Regex("""\d+(?:\.\d+)*""")
 
@@ -240,6 +240,56 @@ object AppUpdateChecker {
             val kb = bytes / 1024L
             "$kb KB"
         }
+    }
+
+    /**
+     * Converts raw GitHub Release body markdown into short, clean, plain-language bullet points
+     * suitable for end users (stripping headings, markdown symbols, and APK/Assets boilerplate).
+     */
+    fun extractSimpleChangePoints(rawNotes: String): List<String> {
+        val defaultPoints = listOf(
+            "ऐप की स्पीड और डिज़ाइन में सुधार",
+            "छोटी तकनीकी समस्याएँ ठीक की गईं",
+            "बेहतर और आसान उपयोग अनुभव"
+        )
+        if (rawNotes.isBlank()) return defaultPoints
+
+        val skipPatterns = listOf(
+            "assets",
+            ".apk",
+            "github release",
+            "github.com",
+            "recommended",
+            "ऑटो अपडेट भी इसी",
+            "एंड्रॉइड फोन में डाउनलोड",
+            "android फोन में डाउनलोड",
+            "हाजिरी (hajiri) —",
+            "हाजिरी (hajiri) -",
+            "नया क्या है"
+        )
+
+        val cleaned = rawNotes
+            .replace("\r\n", "\n")
+            .split("\n")
+            .map { line ->
+                line.trim()
+                    .replace(Regex("""^#{1,6}\s*"""), "")
+                    .replace(Regex("""^[-*•✅✔🔹🔸▶]+\s*"""), "")
+                    .replace(Regex("""\[([^]]+)]\([^)]+\)"""), "$1")
+                    .replace("**", "")
+                    .replace("__", "")
+                    .replace("`", "")
+                    .replace(Regex("""\s+"""), " ")
+                    .trim()
+            }
+            .filter { line ->
+                line.length >= 6 &&
+                    skipPatterns.none { pattern -> line.contains(pattern, ignoreCase = true) }
+            }
+            .distinct()
+            .take(4)
+
+        return if (cleaned.isNotEmpty()) cleaned else defaultPoints
     }
 
     internal fun buildApkTargetFile(updatesDir: File, versionTag: String): File {

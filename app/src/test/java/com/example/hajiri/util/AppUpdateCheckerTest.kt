@@ -147,4 +147,30 @@ class AppUpdateCheckerTest {
 
         apkFile.delete()
     }
+
+    @Test
+    fun extractSimpleChangePoints_stripsMarkdownAndApkBoilerplate() {
+        val oldBoilerplate = """
+            ### 📱 हाजिरी (Hajiri) — v1.8
+
+            नीचे **Assets** से **`Hajiri-v1.8-Release.apk`** पर क्लिक करके सीधे अपने Android फोन में डाउनलोड और इंस्टॉल करें। ऐप के अंदर **ऑटो अपडेट** भी इसी GitHub Release से नया वर्ज़न अपने आप पहचान लेता है।
+
+            - **`Hajiri-v1.8-Release.apk`** — ऑप्टिमाइज़्ड व छोटे साइज़ का मुख्य रिलीज़ ऐप (Recommended)
+        """.trimIndent()
+
+        val fallbackPoints = AppUpdateChecker.extractSimpleChangePoints(oldBoilerplate)
+        assertTrue(fallbackPoints.isNotEmpty())
+        assertTrue(fallbackPoints.none { it.contains(".apk", ignoreCase = true) || it.contains("**") || it.contains("###") })
+
+        val cleanNotes = """
+            - एक से ज़्यादा साइट की अलग-अलग हाजिरी और कुल कमाई
+            - **कैलेंडर** में सभी साइट अलग-अलग रंगों में देखें
+            - ऊपर से साइट चुनने का आसान विकल्प
+        """.trimIndent()
+
+        val parsed = AppUpdateChecker.extractSimpleChangePoints(cleanNotes)
+        assertEquals(3, parsed.size)
+        assertEquals("एक से ज़्यादा साइट की अलग-अलग हाजिरी और कुल कमाई", parsed[0])
+        assertEquals("कैलेंडर में सभी साइट अलग-अलग रंगों में देखें", parsed[1])
+    }
 }

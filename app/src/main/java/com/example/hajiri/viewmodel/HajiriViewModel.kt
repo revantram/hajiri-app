@@ -15,6 +15,7 @@ import com.example.hajiri.model.ExpenseRecord
 import com.example.hajiri.model.MonthlyStats
 import com.example.hajiri.model.OvertimeRecord
 import com.example.hajiri.model.PersonLedgerSummary
+import com.example.hajiri.model.SiteMonthlyBreakdown
 import com.example.hajiri.model.TransactionRecord
 import com.example.hajiri.model.TransactionType
 import com.example.hajiri.model.TransactionsOverview
@@ -228,7 +229,7 @@ class HajiriViewModel(
     private val _updateRepoSlug = MutableStateFlow(AppUpdateChecker.DEFAULT_GITHUB_REPO)
     val updateRepoSlug: StateFlow<String> = _updateRepoSlug.asStateFlow()
 
-    private val _installedVersionName = MutableStateFlow("1.9")
+    private val _installedVersionName = MutableStateFlow("1.10")
     val installedVersionName: StateFlow<String> = _installedVersionName.asStateFlow()
 
     private val _updateCheckState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
@@ -488,14 +489,17 @@ class HajiriViewModel(
         dateKey: String,
         status: AttendanceStatus?,
         note: String,
-        otHoursValue: Float? = null
+        otHoursValue: Float? = null,
+        siteId: String? = null
     ) {
         viewModelScope.launch {
             try {
-                val activeSiteId = settings.value.activeSiteId.ifBlank { "default" }
+                val sitesList = resolveSitesList(settings.value)
+                val targetSiteId = siteId?.trim()?.takeIf { it.isNotBlank() }
+                    ?: settings.value.activeSiteId.ifBlank { sitesList.first().id }
                 when {
                     status != null -> {
-                        repository.setAttendance(dateKey, status, note, siteId = activeSiteId)
+                        repository.setAttendance(dateKey, status, note, siteId = targetSiteId)
                     }
                     note.isNotBlank() -> {
                         repository.saveNote(dateKey, note)
@@ -505,12 +509,21 @@ class HajiriViewModel(
                     }
                 }
                 if (otHoursValue != null) {
-                    repository.setOvertime(dateKey, otHoursValue, siteId = activeSiteId)
+                    repository.setOvertime(dateKey, otHoursValue, siteId = targetSiteId)
                 }
+                // Remember chosen site as the active site so subsequent attendance fills there automatically
+                if (sitesList.size > 1 &&
+                    targetSiteId != settings.value.activeSiteId &&
+                    sitesList.any { it.id == targetSiteId }
+                ) {
+                    repository.saveSitesAndActiveSite(sitesList, targetSiteId)
+                }
+                val chosenSiteName = sitesList.firstOrNull { it.id == targetSiteId }?.name.orEmpty()
+                val siteSuffix = if (sitesList.size > 1 && chosenSiteName.isNotBlank()) " • $chosenSiteName" else ""
                 val msg = when {
-                    status != null && (otHoursValue ?: 0f) > 0f -> "${status.shortCode} + ${otHoursValue}h OT सेव ✓"
-                    status != null -> "${status.shortCode} (${status.labelHindi}) दर्ज ✓"
-                    (otHoursValue ?: 0f) > 0f -> "⏰ ${otHoursValue}h OT सेव ✓"
+                    status != null && (otHoursValue ?: 0f) > 0f -> "${status.shortCode} + ${otHoursValue}h OT सेव$siteSuffix ✓"
+                    status != null -> "${status.shortCode} (${status.labelHindi}) दर्ज$siteSuffix ✓"
+                    (otHoursValue ?: 0f) > 0f -> "⏰ ${otHoursValue}h OT सेव$siteSuffix ✓"
                     otHoursValue == 0f && otHours.value.containsKey(dateKey) -> "🗑️ OT हटाया गया"
                     else -> "हाजिरी अपडेट ✓"
                 }
@@ -888,27 +901,24 @@ class HajiriViewModel(
     }
 
     fun resolveSitesList(sett: UserSettings = settings.value): List<WorkSite> {
-        return if (sett.sites.isNotEmpty()) {
-            sett.sites
-        } else {
-            listOf(
-                WorkSite(
-                    id = "default",
-                    name = "मुख्य काम",
-                    wageMode = sett.wageMode,
-                    salary = sett.salary,
-                    dailyWage = sett.dailyWage,
-                    otRate = sett.otRate,
-                    workDays = sett.workDays
-                )
-            )
-        }
+        return resolveSitesListStatic(sett)
     }
 
     fun getActiveSite(sett: UserSettings = settings.value): WorkSite {
         val sitesList = resolveSitesList(sett)
         val activeId = sett.activeSiteId.ifBlank { "default" }
         return sitesList.firstOrNull { it.id == activeId } ?: sitesList.first()
+    }
+
+    fun resolveSiteForRecord(rawSiteId: String, sites: List<WorkSite> = resolveSitesList()): WorkSite {
+        val defaultSite = sites.firstOrNull { it.id == "default" } ?: sites.first()
+        if (rawSiteId.isBlank()) return defaultSite
+        return sites.firstOrNull { it.id == rawSiteId } ?: defaultSite
+    }
+
+    fun siteColorIndexFor(rawSiteId: String, sites: List<WorkSite> = resolveSitesList()): Int {
+        val site = resolveSiteForRecord(rawSiteId, sites)
+        return sites.indexOfFirst { it.id == site.id }.coerceAtLeast(0)
     }
 
     fun switchActiveSite(siteId: String) {
@@ -1039,6 +1049,18 @@ class HajiriViewModel(
                     "+₹${DateUtils.formatInr(stats.carryForwardAdded)}"
                 }
                 append("💼 पिछला बाकी (${stats.previousMonthsPendingCount} माह): $prevStatus\n")
+            }
+            if (stats.siteBreakdowns.size > 1) {
+                append("━━━━━━━━━━━━━━━━━\n")
+                append("🏗️ साइटवार हिसाब:\n")
+                stats.siteBreakdowns.forEach { sb ->
+                    val daysLabel = if (sb.workedDays % 1f == 0f) {
+                        sb.workedDays.toInt().toString()
+                    } else {
+                        sb.workedDays.toString()
+                    }
+                    append("• ${sb.siteName}: $daysLabel दिन — ₹${DateUtils.formatInr(sb.totalEarnings)}\n")
+                }
             }
             append("━━━━━━━━━━━━━━━━━\n")
             append("📊 उपस्थिति: ${stats.attendancePercentage}%\n")
@@ -1521,9 +1543,35 @@ class HajiriViewModel(
             )
         }
 
+        fun resolveSitesListStatic(sett: UserSettings): List<WorkSite> {
+            return if (sett.sites.isNotEmpty()) {
+                sett.sites
+            } else {
+                listOf(
+                    WorkSite(
+                        id = "default",
+                        name = "मुख्य काम",
+                        wageMode = sett.wageMode,
+                        salary = sett.salary,
+                        dailyWage = sett.dailyWage,
+                        otRate = sett.otRate,
+                        workDays = sett.workDays
+                    )
+                )
+            }
+        }
+
+        private fun matchSite(siteId: String, sett: UserSettings): WorkSite? {
+            if (sett.sites.isEmpty()) return null
+            if (siteId.isNotBlank()) {
+                sett.sites.firstOrNull { it.id == siteId }?.let { return it }
+            }
+            return sett.sites.firstOrNull { it.id == "default" } ?: sett.sites.firstOrNull()
+        }
+
         private fun effectiveWorkDaysFor(monthKey: String, siteId: String, sett: UserSettings): Int {
             val daysInMonth = runCatching { YearMonth.parse(monthKey).lengthOfMonth() }.getOrDefault(30)
-            val matched = if (siteId.isNotBlank()) sett.sites.firstOrNull { it.id == siteId } else null
+            val matched = matchSite(siteId, sett)
             val configuredWorkDays = matched?.workDays ?: sett.workDays
             return if (configuredWorkDays in 1..31 && configuredWorkDays != 26) {
                 configuredWorkDays
@@ -1533,7 +1581,7 @@ class HajiriViewModel(
         }
 
         private fun perDayForSite(monthKey: String, siteId: String, sett: UserSettings): Double {
-            val matched = if (siteId.isNotBlank()) sett.sites.firstOrNull { it.id == siteId } else null
+            val matched = matchSite(siteId, sett)
             val workDays = effectiveWorkDaysFor(monthKey, siteId, sett)
             val mode = WageMode.fromId(matched?.wageMode ?: sett.wageMode)
             val daily = matched?.dailyWage ?: sett.dailyWage
@@ -1545,7 +1593,7 @@ class HajiriViewModel(
         }
 
         private fun otRateForSite(siteId: String, sett: UserSettings): Double {
-            val matched = if (siteId.isNotBlank()) sett.sites.firstOrNull { it.id == siteId } else null
+            val matched = matchSite(siteId, sett)
             return matched?.otRate ?: sett.otRate
         }
 
@@ -1589,6 +1637,32 @@ class HajiriViewModel(
             adv: List<AdvanceRecord>,
             sett: UserSettings
         ): MonthlyStats {
+            val sitesList = resolveSitesListStatic(sett)
+            val defaultSiteId = sitesList.firstOrNull { it.id == "default" }?.id ?: sitesList.first().id
+
+            class SiteMutableAcc {
+                var p = 0
+                var a = 0
+                var h = 0
+                var l = 0
+                var otHours = 0f
+                var baseEarnings = 0.0
+                var otEarnings = 0.0
+            }
+
+            val siteAccMap = linkedMapOf<String, SiteMutableAcc>().apply {
+                sitesList.forEach { put(it.id, SiteMutableAcc()) }
+            }
+
+            fun accFor(rawSiteId: String): Pair<String, SiteMutableAcc> {
+                val resolvedId = if (rawSiteId.isNotBlank() && siteAccMap.containsKey(rawSiteId)) {
+                    rawSiteId
+                } else {
+                    defaultSiteId
+                }
+                return resolvedId to siteAccMap.getOrPut(resolvedId) { SiteMutableAcc() }
+            }
+
             var p = 0
             var a = 0
             var h = 0
@@ -1600,26 +1674,41 @@ class HajiriViewModel(
 
             att.forEach { (k, v) ->
                 if (k.startsWith(monthKey)) {
-                    val dayRate = perDayForSite(monthKey, v.siteId, sett)
+                    val (resolvedSiteId, siteAcc) = accFor(v.siteId)
+                    val dayRate = perDayForSite(monthKey, resolvedSiteId, sett)
                     when (v.status) {
                         AttendanceStatus.PRESENT -> {
                             p++
+                            siteAcc.p++
                             baseEarnings += dayRate
+                            siteAcc.baseEarnings += dayRate
                         }
-                        AttendanceStatus.ABSENT -> a++
+                        AttendanceStatus.ABSENT -> {
+                            a++
+                            siteAcc.a++
+                        }
                         AttendanceStatus.HALF -> {
                             h++
+                            siteAcc.h++
                             baseEarnings += (dayRate / 2.0)
+                            siteAcc.baseEarnings += (dayRate / 2.0)
                         }
-                        AttendanceStatus.LEAVE -> l++
+                        AttendanceStatus.LEAVE -> {
+                            l++
+                            siteAcc.l++
+                        }
                     }
                 }
             }
 
             ot.forEach { (k, rec) ->
                 if (k.startsWith(monthKey)) {
+                    val (resolvedSiteId, siteAcc) = accFor(rec.siteId)
+                    val earned = rec.hours * otRateForSite(resolvedSiteId, sett)
                     totalOt += rec.hours.toFloat()
-                    otEarnings += rec.hours * otRateForSite(rec.siteId, sett)
+                    otEarnings += earned
+                    siteAcc.otHours += rec.hours.toFloat()
+                    siteAcc.otEarnings += earned
                 }
             }
 
@@ -1627,6 +1716,24 @@ class HajiriViewModel(
                 if (it.dateKey.startsWith(monthKey)) {
                     totalAdv += it.amount
                 }
+            }
+
+            val siteBreakdowns = sitesList.mapIndexed { idx, site ->
+                val acc = siteAccMap[site.id] ?: SiteMutableAcc()
+                SiteMonthlyBreakdown(
+                    siteId = site.id,
+                    siteName = site.name,
+                    colorIndex = idx,
+                    presentDays = acc.p,
+                    absentDays = acc.a,
+                    halfDays = acc.h,
+                    leaveDays = acc.l,
+                    otHours = acc.otHours,
+                    baseEarnings = acc.baseEarnings,
+                    otEarnings = acc.otEarnings,
+                    totalEarnings = acc.baseEarnings + acc.otEarnings,
+                    workedDays = acc.p + (acc.h * 0.5f)
+                )
             }
 
             val perDayRate = perDayForSite(monthKey, sett.activeSiteId, sett)
@@ -1708,7 +1815,8 @@ class HajiriViewModel(
                 carryForwardAdded = cumulativeCarryForward,
                 netTakeHome = netTakeHome,
                 attendancePercentage = pct,
-                workedDays = workedDays
+                workedDays = workedDays,
+                siteBreakdowns = siteBreakdowns
             )
         }
     }

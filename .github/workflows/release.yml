@@ -169,11 +169,10 @@ jobs:
           prerelease: false
           make_latest: true
           body: |
-            ### 📱 हाजिरी (Hajiri) — ${{ steps.tag.outputs.tag }}
-
-            नीचे **Assets** से **`Hajiri-v${{ steps.ver.outputs.version }}-Release.apk`** पर क्लिक करके सीधे अपने Android फोन में डाउनलोड और इंस्टॉल करें। ऐप के अंदर **ऑटो अपडेट** भी इसी GitHub Release से नया वर्ज़न अपने आप पहचान लेता है।
-
-            - **`Hajiri-v${{ steps.ver.outputs.version }}-Release.apk`** — ऑप्टिमाइज़्ड व छोटे साइज़ का मुख्य रिलीज़ ऐप (Recommended)
+            - एक से ज़्यादा साइट की अलग-अलग हाजिरी और साथ में कुल कमाई का पूरा हिसाब
+            - कैलेंडर में सभी साइट की हाजिरी अलग-अलग रंगों में एक साथ देखें
+            - ऊपर से साइट चुनने और बदलने का आसान विकल्प
+            - नया और बेहद सरल 1-क्लिक ऐप अपडेट डिज़ाइन
           files: |
             release-assets/*.apk
         env:

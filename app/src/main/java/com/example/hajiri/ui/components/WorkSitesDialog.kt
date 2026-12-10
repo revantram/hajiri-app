@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,8 +42,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.hajiri.model.WageMode
 import com.example.hajiri.model.WorkSite
 import com.example.hajiri.ui.theme.LocalHajiriPalette
-import com.example.hajiri.ui.theme.StatusGreen
-import com.example.hajiri.ui.theme.StatusRed
+import com.example.hajiri.ui.theme.siteColorForIndex
 import com.example.hajiri.util.DateUtils
 import java.util.UUID
 
@@ -130,8 +132,9 @@ fun WorkSitesDialog(
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        sites.forEach { site ->
+                        sites.forEachIndexed { idx, site ->
                             val isActive = site.id == activeSiteId
+                            val siteColor = siteColorForIndex(idx)
                             val siteMode = WageMode.fromId(site.wageMode)
                             val rateLabel = if (siteMode == WageMode.DAILY) {
                                 "₹${DateUtils.formatInr(site.dailyWage)}/दिन"
@@ -141,10 +144,10 @@ fun WorkSitesDialog(
 
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
-                                color = if (isActive) palette.accent.copy(alpha = 0.13f) else palette.glassCard,
+                                color = if (isActive) siteColor.copy(alpha = 0.14f) else palette.glassCard,
                                 border = BorderStroke(
                                     width = if (isActive) 1.5.dp else 1.dp,
-                                    color = if (isActive) palette.accent else palette.glassBorderMid
+                                    color = if (isActive) siteColor else palette.glassBorderMid
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -160,23 +163,32 @@ fun WorkSitesDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .background(siteColor, CircleShape)
+                                            )
                                             Text(
-                                                text = if (isActive) "✅ ${site.name}" else "🏗️ ${site.name}",
+                                                text = site.name,
                                                 fontSize = 14.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = if (isActive) palette.accent else palette.textPrimary
+                                                color = if (isActive) siteColor else palette.textPrimary
                                             )
                                         }
                                         Surface(
                                             shape = RoundedCornerShape(50),
-                                            color = if (isActive) StatusGreen.copy(alpha = 0.14f) else palette.segmentedTrackBg
+                                            color = if (isActive) palette.statusGreenBg else palette.segmentedTrackBg
                                         ) {
                                             Text(
-                                                text = if (isActive) "सक्रिय" else "चुनें",
+                                                text = if (isActive) "✓ सक्रिय" else "चुनें",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (isActive) StatusGreen else palette.textSecondary,
+                                                color = if (isActive) palette.statusGreen else palette.textSecondary,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
@@ -206,7 +218,7 @@ fun WorkSitesDialog(
                                                 Text(
                                                     text = "🗑️",
                                                     fontSize = 12.sp,
-                                                    color = StatusRed,
+                                                    color = palette.statusRed,
                                                     modifier = Modifier
                                                         .clickable { onDeleteSite(site.id) }
                                                         .padding(4.dp)

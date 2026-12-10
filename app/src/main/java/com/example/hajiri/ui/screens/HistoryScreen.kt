@@ -31,20 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hajiri.model.AttendanceStatus
 import com.example.hajiri.ui.components.GlassCard
 import com.example.hajiri.ui.components.MonthSelectorWithPickerRow
 import com.example.hajiri.ui.theme.LocalHajiriPalette
-import com.example.hajiri.ui.theme.StatusBlue
-import com.example.hajiri.ui.theme.StatusBlueBg
-import com.example.hajiri.ui.theme.StatusGreen
-import com.example.hajiri.ui.theme.StatusGreenBg
-import com.example.hajiri.ui.theme.StatusRed
-import com.example.hajiri.ui.theme.StatusRedBg
-import com.example.hajiri.ui.theme.StatusYellow
-import com.example.hajiri.ui.theme.StatusYellowBg
+import com.example.hajiri.ui.theme.siteColorForIndex
 import com.example.hajiri.util.DateUtils
 import com.example.hajiri.viewmodel.HajiriViewModel
 
@@ -58,7 +52,10 @@ fun HistoryScreen(
     val earliestYear by viewModel.earliestDataYear.collectAsState()
     val attendance by viewModel.attendance.collectAsState()
     val otHours by viewModel.otHours.collectAsState()
+    val settings by viewModel.settings.collectAsState()
     val palette = LocalHajiriPalette.current
+    val sites = viewModel.resolveSitesList(settings)
+    val isMultiSite = sites.size > 1
 
     val monthEntries = attendance.entries
         .filter { it.key.startsWith(selectedMonth) }
@@ -151,6 +148,9 @@ fun HistoryScreen(
                     AttendanceStatus.HALF -> Triple(palette.statusYellow, palette.statusYellowBg, palette.statusYellow)
                     AttendanceStatus.LEAVE -> Triple(palette.statusBlue, palette.statusBlueBg, palette.statusBlue)
                 }
+                val entrySite = viewModel.resolveSiteForRecord(entry.value.siteId, sites)
+                val siteIdx = sites.indexOfFirst { it.id == entrySite.id }.coerceAtLeast(0)
+                val siteCol = siteColorForIndex(siteIdx)
 
                 GlassCard(
                     modifier = Modifier.clickable {
@@ -164,16 +164,38 @@ fun HistoryScreen(
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .background(dotCol, CircleShape)
+                                .background(if (isMultiSite) siteCol else dotCol, CircleShape)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (date != null) DateUtils.formatHindiDate(date) else entry.key,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (date != null) DateUtils.formatHindiDate(date) else entry.key,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                if (isMultiSite) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = siteCol.copy(alpha = 0.16f),
+                                        border = BorderStroke(0.8.dp, siteCol.copy(alpha = 0.45f))
+                                    ) {
+                                        Text(
+                                            text = entrySite.name,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = siteCol,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
                             val dayText = if (date != null) {
                                 val dName = DateUtils.HINDI_DAYS[date.dayOfWeek.value - 1]
                                 if (ot != null && ot > 0) "$dName • ${ot}h OT" else dName

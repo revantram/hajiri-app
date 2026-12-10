@@ -791,25 +791,22 @@ fun SettingsScreen(
 
                         when (val st = updateState) {
                             is UpdateCheckState.UpdateAvailable -> {
-                                val sizeTag = if (st.releaseInfo.apkSizeBytes > 0L) {
-                                    " • ${AppUpdateChecker.formatBytesMb(st.releaseInfo.apkSizeBytes)}"
-                                } else ""
                                 LiquidGlassButton(
                                     onClick = {
                                         viewModel.startInAppUpdateDownload(context, st.releaseInfo)
                                     },
-                                    containerColor = palette.statusGreen,
-                                    secondaryColor = Color(0xFF065F46),
-                                    shape = RoundedCornerShape(16.dp),
+                                    containerColor = palette.accent,
+                                    secondaryColor = palette.accentSecondary,
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("settings_one_click_update_btn")
                                 ) {
                                     Text(
-                                        text = "⬇️ 1 क्लिक में डाउनलोड करें (${st.releaseInfo.latestTag}$sizeTag)",
+                                        text = "नया अपडेट डाउनलोड करें (${st.releaseInfo.latestTag})",
                                         color = Color.White,
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.ExtraBold
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
