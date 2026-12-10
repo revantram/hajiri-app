@@ -347,7 +347,7 @@ fun MainApp(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(top = innerPadding.calculateTopPadding())
             ) {
                 if (showHistoryScreen) {
                     HistoryScreen(viewModel = viewModel)
@@ -507,41 +507,50 @@ fun FloatingLiquidDock(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = 18.dp,
-                end = 18.dp,
-                bottom = 10.dp + navInsets.calculateBottomPadding()
+                start = 16.dp,
+                end = 16.dp,
+                bottom = 12.dp + navInsets.calculateBottomPadding()
             ),
         contentAlignment = Alignment.Center
     ) {
-        val dockShape = RoundedCornerShape(34.dp)
+        val dockShape = RoundedCornerShape(36.dp)
+        // True translucent liquid glass fill so scrolling cards & colors remain visible behind the dock
         val dockBg = when {
-            palette.isOled -> Color(0xE60E0E12)
-            palette.isDark -> palette.glassCardHigh.copy(alpha = 0.78f)
-            else -> palette.glassCardHigh.copy(alpha = 0.76f)
+            palette.isOled -> Color(0x7A161A26)
+            palette.isDark -> Color(0x66161C2E)
+            else -> Color(0x57FFFFFF)
         }
+        val topRimColor = when {
+            palette.isOled -> Color(0x66FFFFFF)
+            palette.isDark -> Color(0x73FFFFFF)
+            else -> Color(0xF2FFFFFF)
+        }
+        val midRimColor = when {
+            palette.isOled -> Color(0x2EFFFFFF)
+            palette.isDark -> Color(0x38FFFFFF)
+            else -> Color(0x8CFFFFFF)
+        }
+        val bottomRimColor = when {
+            palette.isOled -> Color(0x3DFFFFFF)
+            palette.isDark -> Color(0x47FFFFFF)
+            else -> Color(0xB8FFFFFF)
+        }
+
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(
-                    if (!palette.isOled) {
-                        Modifier.shadow(
-                            elevation = 22.dp,
-                            shape = dockShape,
-                            ambientColor = Color(0x33000000),
-                            spotColor = palette.accent.copy(alpha = 0.30f)
-                        )
-                    } else Modifier
+                .shadow(
+                    elevation = if (palette.isOled) 10.dp else 18.dp,
+                    shape = dockShape,
+                    ambientColor = if (palette.isDark) Color(0x66000000) else Color(0x260F172A),
+                    spotColor = palette.accent.copy(alpha = if (palette.isDark) 0.25f else 0.22f)
                 ),
             shape = dockShape,
             color = dockBg,
             border = BorderStroke(
-                width = if (palette.isOled) 1.dp else 1.4.dp,
+                width = 1.4.dp,
                 brush = Brush.verticalGradient(
-                    colors = listOf(
-                        palette.glassBorderTop,
-                        palette.glassBorderMid,
-                        palette.glassBorderBottom
-                    )
+                    colors = listOf(topRimColor, midRimColor, bottomRimColor)
                 )
             )
         ) {
@@ -549,41 +558,31 @@ fun FloatingLiquidDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(dockShape)
+                    .background(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.42f),
+                            0.42f to Color.Transparent,
+                            0.85f to Color.Transparent,
+                            1.0f to Color.White.copy(alpha = if (palette.isDark) 0.08f else 0.24f)
+                        )
+                    )
                     .drawWithContent {
                         drawContent()
+                        // Crisp liquid top specular highlight line
                         drawLine(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color.White.copy(
-                                        alpha = when {
-                                            palette.isOled -> 0.18f
-                                            palette.isDark -> 0.36f
-                                            else -> 0.90f
-                                        }
-                                    ),
+                                    Color.White.copy(alpha = if (palette.isDark) 0.48f else 0.95f),
                                     Color.Transparent
                                 )
                             ),
-                            start = Offset(size.width * 0.08f, 1.dp.toPx()),
-                            end = Offset(size.width * 0.92f, 1.dp.toPx()),
-                            strokeWidth = if (palette.isOled) 1.dp.toPx() else 1.2.dp.toPx()
+                            start = Offset(size.width * 0.08f, 1.2.dp.toPx()),
+                            end = Offset(size.width * 0.92f, 1.2.dp.toPx()),
+                            strokeWidth = 1.3.dp.toPx()
                         )
                     }
             ) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .blur(16.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                        .background(
-                            brush = Brush.verticalGradient(
-                                0.0f to palette.glassSheenTop,
-                                0.55f to palette.glassSheenBottom,
-                                1.0f to Color.Transparent
-                            )
-                        )
-                )
-
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -593,24 +592,25 @@ fun FloatingLiquidDock(
                 ) {
                     HajiriTab.entries.forEach { tab ->
                         val isSelected = tab == selectedTab
+                        val pillShape = RoundedCornerShape(26.dp)
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = pillShape,
                             color = if (isSelected) {
                                 palette.accent.copy(
                                     alpha = when {
-                                        palette.isOled -> 0.18f
-                                        palette.isDark -> 0.30f
-                                        else -> 0.16f
+                                        palette.isOled -> 0.28f
+                                        palette.isDark -> 0.34f
+                                        else -> 0.20f
                                     }
                                 )
                             } else Color.Transparent,
                             border = if (isSelected) {
                                 BorderStroke(
-                                    if (palette.isOled) 1.dp else 1.25.dp,
+                                    1.2.dp,
                                     Brush.verticalGradient(
                                         listOf(
-                                            palette.glassBorderTop,
-                                            palette.accent.copy(alpha = 0.50f)
+                                            Color.White.copy(alpha = if (palette.isDark) 0.55f else 0.92f),
+                                            palette.accent.copy(alpha = 0.55f)
                                         )
                                     )
                                 )
@@ -633,7 +633,11 @@ fun FloatingLiquidDock(
                                     fontSize = 10.sp,
                                     maxLines = 1,
                                     fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Bold,
-                                    color = if (isSelected) palette.accent else palette.textSecondary
+                                    color = if (isSelected) {
+                                        if (palette.isDark) Color.White else palette.accent
+                                    } else {
+                                        palette.textPrimary.copy(alpha = if (palette.isDark) 0.82f else 0.78f)
+                                    }
                                 )
                             }
                         }

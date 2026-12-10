@@ -1173,7 +1173,7 @@ fun HomeScreen(
         }
 
         item {
-            Spacer(modifier = Modifier.height(90.dp))
+            Spacer(modifier = Modifier.height(124.dp))
         }
     }
 }

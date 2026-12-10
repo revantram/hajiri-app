@@ -574,7 +574,7 @@ fun ExpenseScreen(
         }
 
         item {
-            Spacer(modifier = Modifier.height(92.dp))
+            Spacer(modifier = Modifier.height(124.dp))
         }
     }
 }

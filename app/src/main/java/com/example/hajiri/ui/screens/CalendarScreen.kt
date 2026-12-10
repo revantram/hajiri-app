@@ -14,10 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +56,6 @@ fun CalendarAttendanceCard(
     val todayKey by viewModel.todayKeyState.collectAsState()
 
     val sites = viewModel.resolveSitesList(settings)
-    val activeSite = viewModel.getActiveSite(settings)
     val isMultiSite = sites.size > 1
 
     val year = calendarMonth.year
@@ -200,51 +196,6 @@ fun CalendarAttendanceCard(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
-
-            // Site Color Legend when multiple sites exist
-            if (isMultiSite) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .testTag("calendar_site_color_legend"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    sites.forEachIndexed { idx, site ->
-                        val sColor = siteColorForIndex(idx)
-                        val isActive = site.id == activeSite.id
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (isActive) sColor else sColor.copy(alpha = if (palette.isDark) 0.24f else 0.16f),
-                            border = BorderStroke(
-                                width = if (isActive) 1.4.dp else 1.2.dp,
-                                color = sColor
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .background(if (isActive) Color.White else sColor, CircleShape)
-                                )
-                                Text(
-                                    text = site.name,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (isActive) Color.White else if (palette.isDark) Color.White else sColor,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-            }
 
             // Status Legend
             Row(

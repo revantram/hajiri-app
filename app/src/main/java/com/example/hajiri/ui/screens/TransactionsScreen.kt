@@ -474,19 +474,21 @@ fun TransactionsScreen(
                                         .testTag("tx_date_picker_btn")
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                         verticalArrangement = Arrangement.Center,
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Text(
                                             text = "📅 तारीख",
                                             fontSize = 10.sp,
+                                            lineHeight = 12.sp,
                                             color = palette.textMuted,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
                                             text = "${selectedDate.dayOfMonth} ${DateUtils.HINDI_MONTHS[selectedDate.monthValue - 1].take(4)} ${selectedDate.year}",
                                             fontSize = 12.sp,
+                                            lineHeight = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = palette.accent,
                                             maxLines = 1
@@ -706,7 +708,7 @@ fun TransactionsScreen(
         }
 
         item {
-            Spacer(modifier = Modifier.height(95.dp))
+            Spacer(modifier = Modifier.height(124.dp))
         }
     }
 }
