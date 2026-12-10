@@ -228,7 +228,7 @@ class HajiriViewModel(
     private val _updateRepoSlug = MutableStateFlow(AppUpdateChecker.DEFAULT_GITHUB_REPO)
     val updateRepoSlug: StateFlow<String> = _updateRepoSlug.asStateFlow()
 
-    private val _installedVersionName = MutableStateFlow("1.8")
+    private val _installedVersionName = MutableStateFlow("1.9")
     val installedVersionName: StateFlow<String> = _installedVersionName.asStateFlow()
 
     private val _updateCheckState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
@@ -237,8 +237,11 @@ class HajiriViewModel(
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     val updateDownloadState: StateFlow<UpdateDownloadState> = _updateDownloadState.asStateFlow()
 
+    private var updateCheckJob: Job? = null
     private var updateDownloadJob: Job? = null
-    private var hasRunStartupUpdateCheck = false
+    private var lastUpdateCheckSuccessMs = 0L
+    private var lastAutoPromptedUpdateTag: String? = null
+    private var pendingInstallAfterPermissionGrant = false
 
     // Current Month Stats for Home (reacts automatically when todayMonthKey rolls over)
     val homeStats: StateFlow<MonthlyStats> = combine(
@@ -1187,9 +1190,39 @@ class HajiriViewModel(
         _autoUpdateCheckEnabled.value = AppUpdateChecker.isAutoCheckEnabled(appContext)
         _updateRepoSlug.value = AppUpdateChecker.getSavedRepoSlug(appContext)
         _installedVersionName.value = AppUpdateChecker.getInstalledVersionName(appContext)
-        if (_autoUpdateCheckEnabled.value && !hasRunStartupUpdateCheck) {
-            hasRunStartupUpdateCheck = true
-            checkForAppUpdate(appContext, userInitiated = false)
+        checkForAppUpdateIfNeeded(appContext)
+    }
+
+    fun onAppResumed(context: Context) {
+        val appContext = context.applicationContext
+        refreshTodayDate()
+        if (pendingInstallAfterPermissionGrant && AppUpdateChecker.canRequestPackageInstalls(appContext)) {
+            pendingInstallAfterPermissionGrant = false
+            installDownloadedUpdate(appContext)
+        }
+        checkForAppUpdateIfNeeded(appContext)
+    }
+
+    fun onNetworkAvailable(context: Context) {
+        if (lastUpdateCheckSuccessMs == 0L) {
+            checkForAppUpdateIfNeeded(context.applicationContext)
+        }
+    }
+
+    fun checkForAppUpdateIfNeeded(context: Context) {
+        if (!_autoUpdateCheckEnabled.value) return
+        if (updateCheckJob?.isActive == true) return
+        if (_updateDownloadState.value is UpdateDownloadState.Downloading) return
+
+        val now = System.currentTimeMillis()
+        val cooldownMs = if (_updateCheckState.value is UpdateCheckState.UpdateAvailable) {
+            AUTO_UPDATE_AVAILABLE_RECHECK_MS
+        } else {
+            AUTO_UPDATE_COOLDOWN_MS
+        }
+        val shouldCheck = lastUpdateCheckSuccessMs == 0L || (now - lastUpdateCheckSuccessMs) >= cooldownMs
+        if (shouldCheck) {
+            checkForAppUpdate(context.applicationContext, userInitiated = false)
         }
     }
 
@@ -1197,6 +1230,9 @@ class HajiriViewModel(
         val appContext = context.applicationContext
         AppUpdateChecker.setAutoCheckEnabled(appContext, enabled)
         _autoUpdateCheckEnabled.value = enabled
+        if (enabled) {
+            checkForAppUpdateIfNeeded(appContext)
+        }
         showMessage(
             if (enabled) "🔄 ऑटो अपडेट चेक चालू किया गया"
             else "⏸️ ऑटो अपडेट चेक बंद किया गया"
@@ -1207,27 +1243,57 @@ class HajiriViewModel(
         val appContext = context.applicationContext
         val saved = AppUpdateChecker.saveRepoSlug(appContext, rawSlug)
         _updateRepoSlug.value = saved
+        lastUpdateCheckSuccessMs = 0L
+        lastAutoPromptedUpdateTag = null
         checkForAppUpdate(appContext, userInitiated = true)
     }
 
     fun checkForAppUpdate(context: Context, userInitiated: Boolean = true) {
         val appContext = context.applicationContext
+        if (!userInitiated && updateCheckJob?.isActive == true) return
         _installedVersionName.value = AppUpdateChecker.getInstalledVersionName(appContext)
         val repoSlug = _updateRepoSlug.value.ifBlank { AppUpdateChecker.getSavedRepoSlug(appContext) }
-        viewModelScope.launch {
-            _updateCheckState.value = UpdateCheckState.Checking
+        updateCheckJob?.cancel()
+        updateCheckJob = viewModelScope.launch {
+            val previousState = _updateCheckState.value
+            if (userInitiated || previousState !is UpdateCheckState.UpdateAvailable) {
+                _updateCheckState.value = UpdateCheckState.Checking
+            }
             val result = AppUpdateChecker.checkForUpdate(appContext, repoSlug)
-            _updateCheckState.value = result
             when (result) {
                 is UpdateCheckState.UpdateAvailable -> {
-                    showUpdateDialog.value = true
+                    lastUpdateCheckSuccessMs = System.currentTimeMillis()
+                    _updateCheckState.value = result
+                    val info = result.releaseInfo
+                    val cachedApk = AppUpdateChecker.findCachedApk(
+                        context = appContext,
+                        versionTag = info.latestTag,
+                        expectedSizeBytes = info.apkSizeBytes
+                    )
+                    if (cachedApk != null && _updateDownloadState.value !is UpdateDownloadState.Downloading) {
+                        _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(
+                            apkFile = cachedApk,
+                            versionTag = info.latestTag
+                        )
+                    }
+                    if (userInitiated || lastAutoPromptedUpdateTag != info.latestTag) {
+                        lastAutoPromptedUpdateTag = info.latestTag
+                        showUpdateDialog.value = true
+                    }
                 }
                 is UpdateCheckState.UpToDate -> {
+                    lastUpdateCheckSuccessMs = System.currentTimeMillis()
+                    _updateCheckState.value = result
                     if (userInitiated) {
                         _toastEvent.emit("✅ आपका ऐप पहले से अपडेट है (v${result.currentVersion})")
                     }
                 }
                 is UpdateCheckState.Error -> {
+                    if (previousState is UpdateCheckState.UpdateAvailable && !userInitiated) {
+                        _updateCheckState.value = previousState
+                    } else {
+                        _updateCheckState.value = result
+                    }
                     if (userInitiated) {
                         _toastEvent.emit("⚠️ ${result.message}")
                     }
@@ -1240,17 +1306,30 @@ class HajiriViewModel(
     fun startInAppUpdateDownload(context: Context, releaseInfo: AppReleaseInfo) {
         val appContext = context.applicationContext
         if (_updateDownloadState.value is UpdateDownloadState.Downloading) return
-        if (!releaseInfo.downloadUrl.endsWith(".apk", ignoreCase = true) &&
-            !releaseInfo.downloadUrl.contains("/releases/download/", ignoreCase = true)
-        ) {
+        if (!releaseInfo.hasDirectApk) {
             _updateDownloadState.value = UpdateDownloadState.Error("इस रिलीज़ में सीधा APK फ़ाइल लिंक नहीं मिला")
             showMessage("⚠️ इस रिलीज़ में APK फ़ाइल नहीं मिली")
             return
         }
 
+        // If this exact version APK is already cached, jump straight to 1-click install
+        val cachedApk = AppUpdateChecker.findCachedApk(
+            context = appContext,
+            versionTag = releaseInfo.latestTag,
+            expectedSizeBytes = releaseInfo.apkSizeBytes
+        )
+        if (cachedApk != null) {
+            _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(
+                apkFile = cachedApk,
+                versionTag = releaseInfo.latestTag
+            )
+            installDownloadedUpdate(appContext)
+            return
+        }
+
         updateDownloadJob?.cancel()
         updateDownloadJob = viewModelScope.launch {
-            _updateDownloadState.value = UpdateDownloadState.Downloading(0, 0L, -1L)
+            _updateDownloadState.value = UpdateDownloadState.Downloading(0, 0L, releaseInfo.apkSizeBytes)
             val result = AppUpdateChecker.downloadApkWithProgress(
                 context = appContext,
                 downloadUrl = releaseInfo.downloadUrl,
@@ -1259,7 +1338,7 @@ class HajiriViewModel(
                 _updateDownloadState.value = UpdateDownloadState.Downloading(
                     percent = percent,
                     downloadedBytes = downloadedBytes,
-                    totalBytes = totalBytes
+                    totalBytes = if (totalBytes > 0L) totalBytes else releaseInfo.apkSizeBytes
                 )
             }
             result.onSuccess { apkFile ->
@@ -1283,6 +1362,7 @@ class HajiriViewModel(
     fun cancelInAppUpdateDownload() {
         updateDownloadJob?.cancel()
         updateDownloadJob = null
+        pendingInstallAfterPermissionGrant = false
         _updateDownloadState.value = UpdateDownloadState.Idle
         showMessage("अपडेट डाउनलोड रद्द किया गया")
     }
@@ -1290,15 +1370,20 @@ class HajiriViewModel(
     fun installDownloadedUpdate(context: Context) {
         val ready = _updateDownloadState.value as? UpdateDownloadState.ReadyToInstall ?: return
         if (!ready.apkFile.exists()) {
+            pendingInstallAfterPermissionGrant = false
             _updateDownloadState.value = UpdateDownloadState.Error("डाउनलोड की गई APK फ़ाइल नहीं मिली, दोबारा डाउनलोड करें")
             return
         }
         try {
             val started = AppUpdateChecker.launchApkInstaller(context.applicationContext, ready.apkFile)
             if (!started) {
-                showMessage("📲 कृपया 'Install unknown apps' अनुमति दें, फिर 'अभी इंस्टॉल करें' पर टैप करें")
+                pendingInstallAfterPermissionGrant = true
+                showMessage("📲 'Install unknown apps' चालू करें — वापस आते ही इंस्टॉल अपने आप शुरू हो जाएगा")
+            } else {
+                pendingInstallAfterPermissionGrant = false
             }
         } catch (_: Exception) {
+            pendingInstallAfterPermissionGrant = false
             showMessage("⚠️ इंस्टॉलर खुल नहीं सका, कृपया फिर से प्रयास करें")
         }
     }
@@ -1394,6 +1479,8 @@ class HajiriViewModel(
     companion object {
         private const val TAG = "HajiriVM"
         private const val STOP_TIMEOUT_MILLIS = 5000L
+        private const val AUTO_UPDATE_COOLDOWN_MS = 15L * 60L * 1000L
+        private const val AUTO_UPDATE_AVAILABLE_RECHECK_MS = 30L * 60L * 1000L
 
         fun calculateExpenseSummary(
             monthKey: String,

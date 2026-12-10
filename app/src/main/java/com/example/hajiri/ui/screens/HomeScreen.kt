@@ -56,9 +56,11 @@ import com.example.hajiri.ui.theme.StatusRed
 import com.example.hajiri.ui.theme.StatusRedBg
 import com.example.hajiri.ui.theme.StatusYellow
 import com.example.hajiri.ui.theme.StatusYellowBg
+import com.example.hajiri.util.AppUpdateChecker
 import com.example.hajiri.util.DailyReminderScheduler
 import com.example.hajiri.util.DateUtils
 import com.example.hajiri.util.UpdateCheckState
+import com.example.hajiri.util.UpdateDownloadState
 import com.example.hajiri.viewmodel.HajiriTab
 import com.example.hajiri.viewmodel.HajiriViewModel
 import java.time.YearMonth
@@ -76,6 +78,7 @@ fun HomeScreen(
     val stats by viewModel.homeStats.collectAsState()
     val currentUser by viewModel.currentUser.collectAsState()
     val updateState by viewModel.updateCheckState.collectAsState()
+    val updateDownloadState by viewModel.updateDownloadState.collectAsState()
 
     val palette = LocalHajiriPalette.current
     val activeSite = viewModel.getActiveSite(settings)
@@ -159,41 +162,179 @@ fun HomeScreen(
         val availableUpdate = (updateState as? UpdateCheckState.UpdateAvailable)?.releaseInfo
         if (availableUpdate != null) {
             item {
+                val dl = updateDownloadState
                 GlassCard(
-                    borderColor = palette.statusGreen.copy(alpha = 0.55f),
-                    modifier = Modifier
-                        .clickable { viewModel.showUpdateDialog.value = true }
-                        .testTag("home_update_banner")
+                    borderColor = when (dl) {
+                        is UpdateDownloadState.Downloading -> palette.accent.copy(alpha = 0.55f)
+                        is UpdateDownloadState.Error -> palette.statusRed.copy(alpha = 0.55f)
+                        else -> palette.statusGreen.copy(alpha = 0.55f)
+                    },
+                    modifier = Modifier.testTag("home_update_banner")
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "🎉 नया ऐप अपडेट (${availableUpdate.latestTag})",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = palette.statusGreen
-                            )
-                            Text(
-                                text = "1 क्लिक में नया वर्ज़न प्राप्त करें",
-                                fontSize = 11.sp,
-                                color = palette.textSecondary
-                            )
+                    when (dl) {
+                        is UpdateDownloadState.Downloading -> {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "⬇️ अपडेट डाउनलोड हो रहा है (${availableUpdate.latestTag})",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = palette.textPrimary,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "${dl.percent}%",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = palette.accent
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { (dl.percent / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(7.dp),
+                                    color = palette.accent,
+                                    trackColor = palette.progressTrackBg
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val sizeLabel = if (dl.totalBytes > 0L) {
+                                        "${AppUpdateChecker.formatBytesMb(dl.downloadedBytes)} / ${AppUpdateChecker.formatBytesMb(dl.totalBytes)}"
+                                    } else {
+                                        AppUpdateChecker.formatBytesMb(dl.downloadedBytes)
+                                    }
+                                    Text(
+                                        text = sizeLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textSecondary
+                                    )
+                                    Text(
+                                        text = "✕ रद्द करें",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = palette.statusRed,
+                                        modifier = Modifier
+                                            .clickable { viewModel.cancelInAppUpdateDownload() }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                                            .testTag("home_cancel_download_btn")
+                                    )
+                                }
+                            }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = palette.statusGreen
-                        ) {
-                            Text(
-                                text = "अपडेट ⬇️",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
+
+                        is UpdateDownloadState.ReadyToInstall -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { viewModel.installDownloadedUpdate(context) },
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
+                                ) {
+                                    Text(
+                                        text = "✅ अपडेट तैयार है (${dl.versionTag})",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = palette.statusGreen
+                                    )
+                                    Text(
+                                        text = "इंस्टॉल करने के लिए 1 बार टैप करें",
+                                        fontSize = 11.sp,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = palette.statusGreen,
+                                    modifier = Modifier
+                                        .clickable { viewModel.installDownloadedUpdate(context) }
+                                        .testTag("home_install_update_btn")
+                                ) {
+                                    Text(
+                                        text = "इंस्टॉल 📲",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        else -> {
+                            val sizeSuffix = if (availableUpdate.apkSizeBytes > 0L) {
+                                " • ${AppUpdateChecker.formatBytesMb(availableUpdate.apkSizeBytes)}"
+                            } else ""
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { viewModel.showUpdateDialog.value = true }
+                                            .padding(end = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = "🎉 नया ऐप अपडेट (${availableUpdate.latestTag})",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = palette.statusGreen
+                                        )
+                                        Text(
+                                            text = "1 क्लिक में सीधे डाउनलोड व इंस्टॉल करें$sizeSuffix",
+                                            fontSize = 11.sp,
+                                            color = palette.textSecondary
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = palette.statusGreen,
+                                        modifier = Modifier
+                                            .clickable {
+                                                viewModel.startInAppUpdateDownload(context, availableUpdate)
+                                            }
+                                            .testTag("home_one_click_download_btn")
+                                    ) {
+                                        Text(
+                                            text = "डाउनलोड ⬇️",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                                if (dl is UpdateDownloadState.Error) {
+                                    Text(
+                                        text = "⚠️ ${dl.message} — फिर से टैप करें",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.statusRed
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -25,7 +26,10 @@ data class AppReleaseInfo(
     val releaseNotes: String,
     val downloadUrl: String,
     val releasePageUrl: String,
-    val isUpdateAvailable: Boolean
+    val isUpdateAvailable: Boolean,
+    val hasDirectApk: Boolean = downloadUrl.endsWith(".apk", ignoreCase = true) ||
+        downloadUrl.contains("/releases/download/", ignoreCase = true),
+    val apkSizeBytes: Long = -1L
 )
 
 sealed class UpdateCheckState {
@@ -58,6 +62,9 @@ object AppUpdateChecker {
     private const val KEY_AUTO_CHECK = "auto_update_check_enabled"
     private const val KEY_REPO_SLUG = "github_repo_slug"
     const val DEFAULT_GITHUB_REPO = "revantram/hajiri-app"
+    private const val FALLBACK_VERSION_NAME = "1.9"
+    private const val MIN_VALID_APK_BYTES = 256L * 1024L
+    private val VERSION_PATTERN = Regex("""\d+(?:\.\d+)*""")
 
     fun isAutoCheckEnabled(context: Context): Boolean {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -116,21 +123,25 @@ object AppUpdateChecker {
                 @Suppress("DEPRECATION")
                 pkgManager.getPackageInfo(context.packageName, 0)
             }
-            pkgInfo.versionName?.ifBlank { "1.8" } ?: "1.8"
+            pkgInfo.versionName?.ifBlank { FALLBACK_VERSION_NAME } ?: FALLBACK_VERSION_NAME
         } catch (_: Exception) {
-            "1.8"
+            FALLBACK_VERSION_NAME
         }
     }
 
     internal fun parseVersionParts(rawVersion: String): List<Int> {
-        val cleaned = rawVersion.trim()
+        val trimmed = rawVersion.trim()
+        if (trimmed.isBlank()) return listOf(0)
+        val direct = trimmed
             .removePrefix("v")
             .removePrefix("V")
             .substringBefore('-')
             .substringBefore('+')
-        if (cleaned.isBlank()) return listOf(0)
-        return cleaned.split('.').map { segment ->
-            segment.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+        val numericMatch = VERSION_PATTERN.find(direct)?.value
+            ?: VERSION_PATTERN.find(trimmed)?.value
+            ?: return listOf(0)
+        return numericMatch.split('.').map { segment ->
+            segment.toIntOrNull() ?: 0
         }
     }
 
@@ -147,30 +158,62 @@ object AppUpdateChecker {
     }
 
     internal fun parseReleaseJson(jsonBody: String, currentVersion: String): AppReleaseInfo {
-        val obj = JSONObject(jsonBody)
+        return parseReleaseObject(JSONObject(jsonBody), currentVersion)
+    }
+
+    internal fun parseReleasesListJson(jsonArrayBody: String, currentVersion: String): AppReleaseInfo? {
+        val arr = JSONArray(jsonArrayBody)
+        var firstNonDraft: AppReleaseInfo? = null
+        var newestWithApk: AppReleaseInfo? = null
+
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            val parsed = parseReleaseObject(obj, currentVersion)
+            if (firstNonDraft == null) {
+                firstNonDraft = parsed
+            }
+            if (parsed.hasDirectApk) {
+                val currentBest = newestWithApk
+                if (currentBest == null || isNewerVersion(parsed.latestTag, currentBest.latestTag)) {
+                    newestWithApk = parsed
+                }
+            }
+        }
+        return newestWithApk ?: firstNonDraft
+    }
+
+    private fun parseReleaseObject(obj: JSONObject, currentVersion: String): AppReleaseInfo {
         val tagName = obj.optString("tag_name", "").ifBlank { "v$currentVersion" }
         val releaseName = obj.optString("name", "").ifBlank { "नया वर्ज़न $tagName" }
         val body = obj.optString("body", "").trim()
         val htmlUrl = obj.optString("html_url", "")
 
         var preferredApkUrl = ""
+        var preferredApkSize = -1L
         var fallbackApkUrl = ""
+        var fallbackApkSize = -1L
         val assets = obj.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.optJSONObject(i) ?: continue
                 val assetName = asset.optString("name", "")
                 val assetUrl = asset.optString("browser_download_url", "")
+                val assetSize = asset.optLong("size", -1L)
                 if (assetName.endsWith(".apk", ignoreCase = true) && assetUrl.isNotBlank()) {
                     if (assetName.contains("release", ignoreCase = true) && preferredApkUrl.isBlank()) {
                         preferredApkUrl = assetUrl
+                        preferredApkSize = assetSize
                     } else if (fallbackApkUrl.isBlank()) {
                         fallbackApkUrl = assetUrl
+                        fallbackApkSize = assetSize
                     }
                 }
             }
         }
 
+        val hasDirectApk = preferredApkUrl.isNotBlank() || fallbackApkUrl.isNotBlank()
+        val resolvedApkSize = if (preferredApkUrl.isNotBlank()) preferredApkSize else fallbackApkSize
         val fallbackPage = htmlUrl.ifBlank { buildLatestReleaseUrl(DEFAULT_GITHUB_REPO) }
         val resolvedDownloadUrl = preferredApkUrl.ifBlank { fallbackApkUrl }.ifBlank { fallbackPage }
         val isNewer = isNewerVersion(tagName, currentVersion)
@@ -182,7 +225,9 @@ object AppUpdateChecker {
             releaseNotes = body,
             downloadUrl = resolvedDownloadUrl,
             releasePageUrl = htmlUrl,
-            isUpdateAvailable = isNewer
+            isUpdateAvailable = isNewer && hasDirectApk,
+            hasDirectApk = hasDirectApk,
+            apkSizeBytes = resolvedApkSize
         )
     }
 
@@ -197,16 +242,26 @@ object AppUpdateChecker {
         }
     }
 
-    suspend fun checkForUpdate(
-        context: Context,
-        repoSlug: String
-    ): UpdateCheckState = withContext(Dispatchers.IO) {
-        val currentVersion = getInstalledVersionName(context)
-        val cleanSlug = normalizeRepoSlug(repoSlug).ifBlank { DEFAULT_GITHUB_REPO }
-        val apiUrl = "https://api.github.com/repos/$cleanSlug/releases/latest"
+    internal fun buildApkTargetFile(updatesDir: File, versionTag: String): File {
+        val safeTag = versionTag.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return File(updatesDir, "Hajiri-$safeTag.apk")
+    }
 
+    fun findCachedApk(context: Context, versionTag: String, expectedSizeBytes: Long = -1L): File? {
+        val updatesDir = File(context.applicationContext.cacheDir, "updates")
+        if (!updatesDir.exists()) return null
+        val targetFile = buildApkTargetFile(updatesDir, versionTag)
+        if (!targetFile.exists() || !targetFile.isFile) return null
+        val fileLen = targetFile.length()
+        if (expectedSizeBytes > 0L) {
+            return if (fileLen == expectedSizeBytes) targetFile else null
+        }
+        return if (fileLen >= MIN_VALID_APK_BYTES) targetFile else null
+    }
+
+    private fun fetchGitHubJson(apiUrl: String): Pair<Int, String?> {
         var connection: HttpURLConnection? = null
-        try {
+        return try {
             connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
@@ -214,26 +269,65 @@ object AppUpdateChecker {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "Hajiri-Android-App")
             }
-
             val code = connection.responseCode
-            if (code == 404) {
-                return@withContext UpdateCheckState.Error("इस रिपॉज़िटरी में अभी कोई रिलीज़ नहीं मिली ($cleanSlug)")
+            val body = if (code in 200..299) {
+                connection.inputStream.bufferedReader().use { it.readText() }
+            } else {
+                null
             }
-            if (code !in 200..299) {
-                return@withContext UpdateCheckState.Error("अपडेट सर्वर से जवाब नहीं मिला (HTTP $code)")
+            code to body
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    suspend fun checkForUpdate(
+        context: Context,
+        repoSlug: String
+    ): UpdateCheckState = withContext(Dispatchers.IO) {
+        val currentVersion = getInstalledVersionName(context)
+        val cleanSlug = normalizeRepoSlug(repoSlug).ifBlank { DEFAULT_GITHUB_REPO }
+        val latestUrl = "https://api.github.com/repos/$cleanSlug/releases/latest"
+
+        try {
+            val (latestCode, latestBody) = fetchGitHubJson(latestUrl)
+            var info: AppReleaseInfo? = if (latestCode in 200..299 && !latestBody.isNullOrBlank()) {
+                parseReleaseJson(latestBody, currentVersion)
+            } else {
+                null
             }
 
-            val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-            val info = parseReleaseJson(responseText, currentVersion)
-            if (info.isUpdateAvailable) {
-                UpdateCheckState.UpdateAvailable(info)
+            // Fallback to /releases list if /releases/latest returned 404 or a release without an APK yet
+            if (info == null || !info.hasDirectApk) {
+                val listUrl = "https://api.github.com/repos/$cleanSlug/releases?per_page=5"
+                val (listCode, listBody) = fetchGitHubJson(listUrl)
+                if (listCode in 200..299 && !listBody.isNullOrBlank()) {
+                    val listInfo = parseReleasesListJson(listBody, currentVersion)
+                    if (listInfo != null && (info == null || listInfo.hasDirectApk)) {
+                        info = listInfo
+                    }
+                } else if (info == null) {
+                    return@withContext when {
+                        latestCode == 404 ->
+                            UpdateCheckState.Error("इस रिपॉज़िटरी में अभी कोई रिलीज़ नहीं मिली ($cleanSlug)")
+                        latestCode == 403 || listCode == 403 ->
+                            UpdateCheckState.Error("अपडेट सर्वर व्यस्त है, कृपया थोड़ी देर बाद प्रयास करें")
+                        else ->
+                            UpdateCheckState.Error("अपडेट सर्वर से जवाब नहीं मिला (HTTP $latestCode)")
+                    }
+                }
+            }
+
+            val resolved = info
+                ?: return@withContext UpdateCheckState.Error("इस रिपॉज़िटरी में अभी कोई रिलीज़ नहीं मिली ($cleanSlug)")
+
+            if (resolved.isUpdateAvailable) {
+                UpdateCheckState.UpdateAvailable(resolved)
             } else {
-                UpdateCheckState.UpToDate(currentVersion = currentVersion, latestTag = info.latestTag)
+                UpdateCheckState.UpToDate(currentVersion = currentVersion, latestTag = resolved.latestTag)
             }
         } catch (_: Exception) {
             UpdateCheckState.Error("इंटरनेट कनेक्शन जाँचें और फिर से प्रयास करें")
-        } finally {
-            connection?.disconnect()
         }
     }
 
@@ -249,9 +343,8 @@ object AppUpdateChecker {
     ): Result<File> = withContext(Dispatchers.IO) {
         val appContext = context.applicationContext
         val updatesDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
-        val safeTag = versionTag.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val targetFile = File(updatesDir, "Hajiri-$safeTag.apk")
-        val tempFile = File(updatesDir, "Hajiri-$safeTag.apk.part")
+        val targetFile = buildApkTargetFile(updatesDir, versionTag)
+        val tempFile = File(updatesDir, "${targetFile.name}.part")
 
         var connection: HttpURLConnection? = null
         try {
@@ -330,6 +423,13 @@ object AppUpdateChecker {
                 tempFile.delete()
             }
 
+            // Clean up stale APK versions from cache
+            updatesDir.listFiles()?.forEach { file ->
+                if (file.name != targetFile.name && file.name.endsWith(".apk")) {
+                    runCatching { file.delete() }
+                }
+            }
+
             onProgress(100, downloadedBytes, if (totalBytes > 0L) totalBytes else downloadedBytes)
             Result.success(targetFile)
         } catch (e: Exception) {
@@ -341,15 +441,21 @@ object AppUpdateChecker {
         }
     }
 
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.applicationContext.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
     /**
      * Launches Android's system package installer for a downloaded APK using FileProvider.
      * Returns true if installer opened, or false if the user was directed to allow Unknown App Sources.
      */
     fun launchApkInstaller(context: Context, apkFile: File): Boolean {
         val appContext = context.applicationContext
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !appContext.packageManager.canRequestPackageInstalls()
-        ) {
+        if (!canRequestPackageInstalls(appContext)) {
             val settingsIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${appContext.packageName}")

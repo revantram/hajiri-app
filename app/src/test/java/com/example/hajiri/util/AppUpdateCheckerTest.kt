@@ -2,14 +2,18 @@ package com.example.hajiri.util
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(manifest = Config.NONE)
+@Config(sdk = [34])
 class AppUpdateCheckerTest {
 
     @Test
@@ -17,6 +21,7 @@ class AppUpdateCheckerTest {
         assertTrue(AppUpdateChecker.isNewerVersion("v1.0.1", "1.0"))
         assertTrue(AppUpdateChecker.isNewerVersion("v1.1.0", "1.0.9"))
         assertTrue(AppUpdateChecker.isNewerVersion("2.0", "1.9.9"))
+        assertTrue(AppUpdateChecker.isNewerVersion("release-v1.10", "1.9"))
         assertFalse(AppUpdateChecker.isNewerVersion("v1.0", "1.0"))
         assertFalse(AppUpdateChecker.isNewerVersion("v1.0.0", "1.0"))
         assertFalse(AppUpdateChecker.isNewerVersion("v1.0.1", "1.0.2"))
@@ -47,10 +52,12 @@ class AppUpdateCheckerTest {
               "assets": [
                 {
                   "name": "Hajiri-v1.0-Debug.apk",
+                  "size": 1024000,
                   "browser_download_url": "https://github.com/revantram/hajiri-app/releases/download/v1.0.4/Hajiri-v1.0-Debug.apk"
                 },
                 {
                   "name": "Hajiri-v1.0-Release.apk",
+                  "size": 2936012,
                   "browser_download_url": "https://github.com/revantram/hajiri-app/releases/download/v1.0.4/Hajiri-v1.0-Release.apk"
                 }
               ]
@@ -59,10 +66,85 @@ class AppUpdateCheckerTest {
 
         val parsed = AppUpdateChecker.parseReleaseJson(sampleJson, currentVersion = "1.0")
         assertTrue(parsed.isUpdateAvailable)
+        assertTrue(parsed.hasDirectApk)
+        assertEquals(2936012L, parsed.apkSizeBytes)
         assertEquals("v1.0.4", parsed.latestTag)
         assertEquals(
             "https://github.com/revantram/hajiri-app/releases/download/v1.0.4/Hajiri-v1.0-Release.apk",
             parsed.downloadUrl
         )
+    }
+
+    @Test
+    fun parseReleaseJson_withoutApkAsset_marksUpdateUnavailableForDirectDownload() {
+        val jsonWithoutApk = """
+            {
+              "tag_name": "v2.0",
+              "name": "Hajiri v2.0",
+              "html_url": "https://github.com/revantram/hajiri-app/releases/tag/v2.0",
+              "assets": []
+            }
+        """.trimIndent()
+
+        val parsed = AppUpdateChecker.parseReleaseJson(jsonWithoutApk, currentVersion = "1.9")
+        assertFalse(parsed.hasDirectApk)
+        assertFalse(parsed.isUpdateAvailable)
+    }
+
+    @Test
+    fun parseReleasesListJson_skipsDraftsAndReleasesWithoutApk() {
+        val releasesList = """
+            [
+              {
+                "tag_name": "v2.1",
+                "draft": true,
+                "assets": [
+                  {
+                    "name": "Hajiri-v2.1-Release.apk",
+                    "size": 3000000,
+                    "browser_download_url": "https://github.com/revantram/hajiri-app/releases/download/v2.1/Hajiri-v2.1-Release.apk"
+                  }
+                ]
+              },
+              {
+                "tag_name": "v2.0",
+                "draft": false,
+                "assets": []
+              },
+              {
+                "tag_name": "v1.10",
+                "draft": false,
+                "name": "Hajiri v1.10",
+                "assets": [
+                  {
+                    "name": "Hajiri-v1.10-Release.apk",
+                    "size": 2800000,
+                    "browser_download_url": "https://github.com/revantram/hajiri-app/releases/download/v1.10/Hajiri-v1.10-Release.apk"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val parsed = AppUpdateChecker.parseReleasesListJson(releasesList, currentVersion = "1.9")
+        assertNotNull(parsed)
+        assertEquals("v1.10", parsed!!.latestTag)
+        assertTrue(parsed.isUpdateAvailable)
+        assertTrue(parsed.hasDirectApk)
+        assertEquals(2800000L, parsed.apkSizeBytes)
+    }
+
+    @Test
+    fun findCachedApk_matchesExactExpectedSizeAndIgnoresCorruptCache() {
+        val context = RuntimeEnvironment.getApplication()
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val apkFile = AppUpdateChecker.buildApkTargetFile(updatesDir, "v1.10")
+        apkFile.writeBytes(ByteArray(1024))
+
+        assertNull(AppUpdateChecker.findCachedApk(context, "v1.10", expectedSizeBytes = 2048L))
+        assertNotNull(AppUpdateChecker.findCachedApk(context, "v1.10", expectedSizeBytes = 1024L))
+        assertNull(AppUpdateChecker.findCachedApk(context, "v1.10", expectedSizeBytes = -1L))
+
+        apkFile.delete()
     }
 }

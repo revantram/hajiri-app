@@ -262,15 +262,23 @@ fun MainApp(
     val todayKey by viewModel.todayKeyState.collectAsState()
     val todayRecord = attendance[todayKey]
 
-    DisposableEffect(lifecycleOwner, viewModel) {
+    val isOnline by viewModel.isOnline.collectAsState()
+
+    DisposableEffect(lifecycleOwner, viewModel, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshTodayDate()
+                viewModel.onAppResumed(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    LaunchedEffect(isOnline) {
+        if (isOnline) {
+            viewModel.onNetworkAvailable(context)
         }
     }
 

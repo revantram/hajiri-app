@@ -791,6 +791,9 @@ fun SettingsScreen(
 
                         when (val st = updateState) {
                             is UpdateCheckState.UpdateAvailable -> {
+                                val sizeTag = if (st.releaseInfo.apkSizeBytes > 0L) {
+                                    " • ${AppUpdateChecker.formatBytesMb(st.releaseInfo.apkSizeBytes)}"
+                                } else ""
                                 LiquidGlassButton(
                                     onClick = {
                                         viewModel.startInAppUpdateDownload(context, st.releaseInfo)
@@ -803,7 +806,7 @@ fun SettingsScreen(
                                         .testTag("settings_one_click_update_btn")
                                 ) {
                                     Text(
-                                        text = "अपडेट करें (${st.releaseInfo.latestTag})",
+                                        text = "⬇️ 1 क्लिक में डाउनलोड करें (${st.releaseInfo.latestTag}$sizeTag)",
                                         color = Color.White,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.ExtraBold

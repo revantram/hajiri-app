@@ -1161,8 +1161,8 @@ fun AppUpdateDialog(
                         val info = updateState.releaseInfo
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = StatusGreen.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, StatusGreen.copy(alpha = 0.45f)),
+                            color = palette.statusGreenBg,
+                            border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1173,7 +1173,7 @@ fun AppUpdateDialog(
                                     text = "🎉 नया अपडेट उपलब्ध है! (${info.latestTag})",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = StatusGreen
+                                    color = palette.statusGreen
                                 )
                                 Text(
                                     text = info.releaseName,
@@ -1253,7 +1253,7 @@ fun AppUpdateDialog(
                                                 text = "✕ रद्द करें",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = StatusRed,
+                                                color = palette.statusRed,
                                                 modifier = Modifier
                                                     .clickable { onCancelDownload() }
                                                     .padding(horizontal = 6.dp, vertical = 4.dp)
@@ -1267,7 +1267,7 @@ fun AppUpdateDialog(
                             is UpdateDownloadState.ReadyToInstall -> {
                                 LiquidGlassButton(
                                     onClick = onInstallDownloaded,
-                                    containerColor = StatusGreen,
+                                    containerColor = palette.statusGreen,
                                     secondaryColor = Color(0xFF065F46),
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
@@ -1287,8 +1287,8 @@ fun AppUpdateDialog(
                                 if (downloadState is UpdateDownloadState.Error) {
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = StatusRedBg,
-                                        border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.35f)),
+                                        color = palette.statusRedBg,
+                                        border = BorderStroke(1.dp, palette.statusRed.copy(alpha = 0.35f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(bottom = 8.dp)
@@ -1297,14 +1297,17 @@ fun AppUpdateDialog(
                                             text = "⚠️ ${downloadState.message}",
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = StatusRed,
+                                            color = palette.statusRed,
                                             modifier = Modifier.padding(10.dp)
                                         )
                                     }
                                 }
+                                val sizeTag = if (info.apkSizeBytes > 0L) {
+                                    " • ${AppUpdateChecker.formatBytesMb(info.apkSizeBytes)}"
+                                } else ""
                                 LiquidGlassButton(
                                     onClick = { onStartDownload(info) },
-                                    containerColor = StatusGreen,
+                                    containerColor = palette.statusGreen,
                                     secondaryColor = Color(0xFF065F46),
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
@@ -1312,7 +1315,7 @@ fun AppUpdateDialog(
                                         .testTag("one_click_update_btn")
                                 ) {
                                     Text(
-                                        text = "⬇️ 1-Click डाउनलोड व अपडेट (${info.latestTag})",
+                                        text = "⬇️ 1 क्लिक में डाउनलोड करें (${info.latestTag}$sizeTag)",
                                         color = Color.White,
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 14.sp
@@ -1325,15 +1328,15 @@ fun AppUpdateDialog(
                     is UpdateCheckState.UpToDate -> {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = StatusGreen.copy(alpha = 0.1f),
-                            border = BorderStroke(1.dp, StatusGreen.copy(alpha = 0.35f)),
+                            color = palette.statusGreenBg,
+                            border = BorderStroke(1.dp, palette.statusGreen.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = "✅ आपका ऐप नवीनतम वर्ज़न (v${updateState.currentVersion} / ${updateState.latestTag}) पर है।",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = StatusGreen,
+                                color = palette.statusGreen,
                                 modifier = Modifier.padding(14.dp)
                             )
                         }
@@ -1342,15 +1345,15 @@ fun AppUpdateDialog(
                     is UpdateCheckState.Error -> {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = StatusRedBg,
-                            border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.35f)),
+                            color = palette.statusRedBg,
+                            border = BorderStroke(1.dp, palette.statusRed.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = "⚠️ ${updateState.message}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = StatusRed,
+                                color = palette.statusRed,
                                 modifier = Modifier.padding(14.dp)
                             )
                         }
@@ -1358,7 +1361,7 @@ fun AppUpdateDialog(
 
                     UpdateCheckState.Idle -> {
                         Text(
-                            text = "नया वर्ज़न आने पर 1 क्लिक में सीधे ऐप के अंदर डाउनलोड और इंस्टॉल करें।",
+                            text = "नया वर्ज़न आने पर अपने आप सूचना मिलेगी और 1 क्लिक में सीधे डाउनलोड व इंस्टॉल होगा।",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = palette.textSecondary
@@ -1426,7 +1429,11 @@ fun AppUpdateDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = if (updateState is UpdateCheckState.UpdateAvailable) {
+                        Arrangement.End
+                    } else {
+                        Arrangement.SpaceBetween
+                    }
                 ) {
                     LiquidGlassOutlinedButton(
                         onClick = onDismiss,
@@ -1436,16 +1443,18 @@ fun AppUpdateDialog(
                     ) {
                         Text("बाद में", color = palette.textPrimary, fontWeight = FontWeight.Bold)
                     }
-                    LiquidGlassButton(
-                        onClick = onCheckNow,
-                        enabled = updateState !is UpdateCheckState.Checking && downloadState !is UpdateDownloadState.Downloading,
-                        containerColor = palette.accent,
-                        secondaryColor = palette.accentSecondary,
-                        shape = RoundedCornerShape(14.dp),
-                        minHeight = 44.dp,
-                        modifier = Modifier.testTag("dialog_check_update_btn")
-                    ) {
-                        Text("🔄 अभी चेक करें", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                    if (updateState !is UpdateCheckState.UpdateAvailable) {
+                        LiquidGlassButton(
+                            onClick = onCheckNow,
+                            enabled = updateState !is UpdateCheckState.Checking && downloadState !is UpdateDownloadState.Downloading,
+                            containerColor = palette.accent,
+                            secondaryColor = palette.accentSecondary,
+                            shape = RoundedCornerShape(14.dp),
+                            minHeight = 44.dp,
+                            modifier = Modifier.testTag("dialog_check_update_btn")
+                        ) {
+                            Text("🔄 अभी चेक करें", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
                 }
             }
