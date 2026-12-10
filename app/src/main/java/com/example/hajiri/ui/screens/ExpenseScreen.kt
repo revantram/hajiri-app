@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.hajiri.model.ExpenseCategory
 import com.example.hajiri.model.ExpenseRecord
 import com.example.hajiri.ui.components.ConfirmActionDialog
@@ -816,7 +817,10 @@ private fun EditExpenseDialog(
         )
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         LiquidGlassDialogCard(contentPadding = 22.dp) {
             Column(
                 modifier = Modifier.fillMaxWidth(),

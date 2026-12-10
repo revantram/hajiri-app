@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -255,24 +256,47 @@ fun GlassCard(
 }
 
 /**
- * Translucent frosted Liquid Glass container for modal dialogs across the app.
+ * Spacious, crisp, high-legibility modal dialog card used across all popups in the app.
+ * Pairs with DialogProperties(usePlatformDefaultWidth = false) for wide, comfortable sizing
+ * without background text bleed-through.
  */
 @Composable
 fun LiquidGlassDialogCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(28.dp),
+    shape: Shape = RoundedCornerShape(26.dp),
     contentPadding: Dp = 22.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = LocalHajiriPalette.current
-    GlassCard(
-        modifier = modifier,
+    val surfaceColor = if (palette.isDark) Color(0xFF14161F) else Color(0xFFFFFFFF)
+    val borderColor = if (palette.isDark) Color(0x2EFFFFFF) else Color(0x1C0F172A)
+
+    Surface(
         shape = shape,
-        backgroundColor = palette.glassCardHigh,
-        elevation = 20.dp,
-        contentPadding = contentPadding,
-        content = content
-    )
+        color = surfaceColor,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = 22.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 520.dp)
+            .padding(horizontal = 16.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            palette.accent.copy(alpha = if (palette.isDark) 0.11f else 0.05f),
+                            Color.Transparent
+                        ),
+                        endY = 220f
+                    )
+                )
+                .padding(contentPadding),
+            content = content
+        )
+    }
 }
 
 /**

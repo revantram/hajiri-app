@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.hajiri.model.PersonLedgerSummary
 import com.example.hajiri.model.TransactionRecord
 import com.example.hajiri.model.TransactionType
@@ -935,7 +936,10 @@ private fun EditTransactionDialog(
         )
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         LiquidGlassDialogCard(contentPadding = 22.dp) {
             Column(
                 modifier = Modifier.fillMaxWidth(),

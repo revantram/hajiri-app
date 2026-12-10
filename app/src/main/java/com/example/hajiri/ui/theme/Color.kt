@@ -244,12 +244,12 @@ val OledBlackPalette = HajiriPalette(
  * can be distinguished cleanly at the same time on the calendar across all 5 themes.
  */
 val SiteColorPalette: List<Color> = listOf(
-    Color(0xFF10B981), // 0: Emerald Green (Primary site)
-    Color(0xFF3B82F6), // 1: Royal Blue (2nd site)
-    Color(0xFFA855F7), // 2: Vibrant Purple (3rd site)
-    Color(0xFFF97316), // 3: Vivid Orange (4th site)
-    Color(0xFFEC4899), // 4: Rose Pink (5th site)
-    Color(0xFF06B6D4)  // 5: Bright Cyan (6th site)
+    Color(0xFF047857), // 0: Deep Emerald Green (Primary site)
+    Color(0xFF1D4ED8), // 1: Deep Royal Blue (2nd site)
+    Color(0xFF6D28D9), // 2: Deep Royal Purple (3rd site)
+    Color(0xFFC2410C), // 3: Deep Burnt Orange (4th site)
+    Color(0xFFBE185D), // 4: Deep Berry Pink (5th site)
+    Color(0xFF0E7490)  // 5: Deep Ocean Teal (6th site)
 )
 
 fun siteColorForIndex(index: Int): Color {

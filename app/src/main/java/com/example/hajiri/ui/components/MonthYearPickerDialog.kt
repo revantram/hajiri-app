@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.hajiri.ui.theme.LocalHajiriPalette
 import com.example.hajiri.util.DateUtils
 import java.time.YearMonth
@@ -169,7 +170,10 @@ fun MonthYearPickerDialog(
     var selectedYear by remember(initialYm) { mutableIntStateOf(initialYm.year.coerceIn(boundedMinYear, maxYearMonth.year)) }
     var selectedMonthValue by remember(initialYm) { mutableIntStateOf(initialYm.monthValue) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         LiquidGlassDialogCard(contentPadding = 22.dp) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(

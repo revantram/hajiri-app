@@ -216,27 +216,27 @@ fun CalendarAttendanceCard(
                         val isActive = site.id == activeSite.id
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = sColor.copy(alpha = if (isActive) 0.18f else 0.10f),
+                            color = if (isActive) sColor else sColor.copy(alpha = if (palette.isDark) 0.24f else 0.16f),
                             border = BorderStroke(
-                                width = if (isActive) 1.2.dp else 0.8.dp,
-                                color = sColor.copy(alpha = if (isActive) 0.75f else 0.35f)
+                                width = if (isActive) 1.4.dp else 1.2.dp,
+                                color = sColor
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .background(sColor, CircleShape)
+                                        .background(if (isActive) Color.White else sColor, CircleShape)
                                 )
                                 Text(
                                     text = site.name,
-                                    fontSize = 10.sp,
-                                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    color = palette.textPrimary,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isActive) Color.White else if (palette.isDark) Color.White else sColor,
                                     maxLines = 1
                                 )
                             }
@@ -278,18 +278,14 @@ fun CalendarDayCell(
     val (bgColor, textColor) = if (useMultiSiteColors) {
         val sc = siteColor!!
         when (status) {
+            AttendanceStatus.PRESENT -> Pair(sc, Color.White)
+            AttendanceStatus.HALF -> Pair(sc.copy(alpha = 0.72f), Color.White)
+            AttendanceStatus.LEAVE -> Pair(sc.copy(alpha = 0.56f), Color.White)
             AttendanceStatus.ABSENT -> Pair(
-                palette.statusRedBg,
-                palette.statusRed
+                if (palette.isDark) Color(0xFF45141F) else Color(0xFFFFE4E6),
+                if (palette.isDark) Color(0xFFFCA5A5) else Color(0xFFBE123C)
             )
-            AttendanceStatus.HALF -> Pair(
-                sc.copy(alpha = if (palette.isOled) 0.16f else 0.14f),
-                if (palette.isOled) Color.White else sc
-            )
-            else -> Pair(
-                sc.copy(alpha = if (palette.isOled) 0.26f else 0.20f),
-                if (palette.isOled) Color.White else sc
-            )
+            null -> Pair(Color.Transparent, palette.textPrimary)
         }
     } else {
         when (status) {
@@ -305,9 +301,16 @@ fun CalendarDayCell(
     }
 
     val cellBorderModifier = when {
-        isToday -> Modifier.border(2.2.dp, palette.accent, CircleShape)
-        useMultiSiteColors -> Modifier.border(1.6.dp, siteColor!!.copy(alpha = 0.90f), CircleShape)
-        else -> Modifier.border(0.8.dp, palette.glassBorderMid.copy(alpha = 0.6f), CircleShape)
+        useMultiSiteColors && status == AttendanceStatus.ABSENT ->
+            Modifier.border(2.8.dp, siteColor!!, CircleShape)
+        isToday && useMultiSiteColors ->
+            Modifier.border(2.6.dp, if (palette.isDark) Color.White else palette.textPrimary, CircleShape)
+        isToday ->
+            Modifier.border(2.2.dp, palette.accent, CircleShape)
+        useMultiSiteColors ->
+            Modifier.border(2.dp, siteColor!!, CircleShape)
+        else ->
+            Modifier.border(0.8.dp, palette.glassBorderMid.copy(alpha = 0.6f), CircleShape)
     }
 
     Box(
@@ -323,17 +326,17 @@ fun CalendarDayCell(
         ) {
             Text(
                 text = day.toString(),
-                fontSize = if (useMultiSiteColors) 12.sp else 13.sp,
+                fontSize = if (useMultiSiteColors) 12.5.sp else 13.sp,
                 lineHeight = 13.sp,
-                fontWeight = if (isToday || status != null) FontWeight.ExtraBold else FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 color = textColor
             )
             if (useMultiSiteColors) {
                 val (miniCode, miniColor) = when (status) {
-                    AttendanceStatus.PRESENT -> "P" to siteColor!!
-                    AttendanceStatus.ABSENT -> "A" to palette.statusRed
-                    AttendanceStatus.HALF -> "½" to palette.statusYellow
-                    AttendanceStatus.LEAVE -> "L" to palette.statusBlue
+                    AttendanceStatus.PRESENT -> "P" to Color.White.copy(alpha = 0.94f)
+                    AttendanceStatus.ABSENT -> "A" to (if (palette.isDark) Color(0xFFFCA5A5) else Color(0xFFBE123C))
+                    AttendanceStatus.HALF -> "½" to Color(0xFFFEF08A)
+                    AttendanceStatus.LEAVE -> "L" to Color.White
                     null -> "" to Color.Transparent
                 }
                 Row(
@@ -342,7 +345,7 @@ fun CalendarDayCell(
                 ) {
                     Text(
                         text = miniCode,
-                        fontSize = 8.sp,
+                        fontSize = 8.5.sp,
                         lineHeight = 9.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = miniColor
@@ -350,8 +353,11 @@ fun CalendarDayCell(
                     if (hasNote) {
                         Box(
                             modifier = Modifier
-                                .size(3.5.dp)
-                                .background(palette.accent, CircleShape)
+                                .size(4.dp)
+                                .background(
+                                    if (status == AttendanceStatus.ABSENT) palette.accent else Color.White,
+                                    CircleShape
+                                )
                         )
                     }
                 }
