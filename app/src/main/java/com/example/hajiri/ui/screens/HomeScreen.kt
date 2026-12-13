@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.hajiri.model.AttendanceStatus
@@ -88,8 +89,6 @@ fun HomeScreen(
     val sites = viewModel.resolveSitesList(settings)
     val isMultiSite = sites.size > 1
     val activeSite = viewModel.getActiveSite(settings)
-    val activeSiteColorIndex = viewModel.siteColorIndexFor(activeSite.id, sites)
-    val activeSiteStats = stats.siteBreakdowns.firstOrNull { it.siteId == activeSite.id }
     val wageMode = WageMode.fromId(activeSite.wageMode)
 
     val todayKey by viewModel.todayKeyState.collectAsState()
@@ -517,55 +516,73 @@ fun HomeScreen(
         }
 
         // 3. Stats Row (3 Equal-Width Liquid Frosted Pods: हाजिरी, गैरहाजिरी, आधा दिन)
-        // Shows active site's separate attendance when multiple sites exist
+        // Always shows automatic combined totals across all sites together
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (isMultiSite && activeSiteStats != null) {
-                    val activeColor = siteColorForIndex(activeSiteColorIndex)
+                if (isMultiSite) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 4.dp)
-                            .testTag("home_active_site_attendance_header"),
+                            .testTag("home_total_attendance_header"),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Text(
+                            text = "कुल हाजिरी व गैरहाजिरी",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = palette.textPrimary
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = palette.accent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f))
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .background(activeColor, CircleShape)
-                            )
                             Text(
-                                text = "${activeSite.name} की हाजिरी",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = palette.textPrimary
+                                text = "सभी ${sites.size} साइट जोड़कर",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                             )
                         }
-                        Text(
-                            text = "कुल सभी साइट: ${stats.presentDays}P • ${stats.halfDays}½",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textSecondary
-                        )
                     }
                 }
 
-                val shownPresent = if (isMultiSite && activeSiteStats != null) activeSiteStats.presentDays else stats.presentDays
-                val shownAbsent = if (isMultiSite && activeSiteStats != null) activeSiteStats.absentDays else stats.absentDays
-                val shownHalf = if (isMultiSite && activeSiteStats != null) activeSiteStats.halfDays else stats.halfDays
-
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_total_attendance_cards"),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    StatCard("हाजिरी", shownPresent.toString(), palette.statusGreen, palette.statusGreenBg, Modifier.weight(1f))
-                    StatCard("गैरहाजिरी", shownAbsent.toString(), palette.statusRed, palette.statusRedBg, Modifier.weight(1f))
-                    StatCard("आधा दिन", shownHalf.toString(), palette.statusYellow, palette.statusYellowBg, Modifier.weight(1f))
+                    StatCard(
+                        label = "हाजिरी",
+                        count = stats.presentDays.toString(),
+                        accentColor = palette.statusGreen,
+                        bgColor = palette.statusGreenBg,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_stat_present")
+                    )
+                    StatCard(
+                        label = "गैरहाजिरी",
+                        count = stats.absentDays.toString(),
+                        accentColor = palette.statusRed,
+                        bgColor = palette.statusRedBg,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_stat_absent")
+                    )
+                    StatCard(
+                        label = "आधा दिन",
+                        count = stats.halfDays.toString(),
+                        accentColor = palette.statusYellow,
+                        bgColor = palette.statusYellowBg,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("home_stat_half")
+                    )
                 }
             }
         }
@@ -669,11 +686,11 @@ fun HomeScreen(
                                 )
                                 stats.siteBreakdowns.forEach { sb ->
                                     val sColor = siteColorForIndex(sb.colorIndex)
-                                    val daysText = if (sb.workedDays % 1f == 0f) {
-                                        "${sb.workedDays.toInt()} दिन"
-                                    } else {
-                                        "${sb.workedDays} दिन"
-                                    }
+                                    val siteSummaryText = buildList {
+                                        if (sb.presentDays > 0) add("${sb.presentDays}P")
+                                        if (sb.absentDays > 0) add("${sb.absentDays}A")
+                                        if (sb.halfDays > 0) add("${sb.halfDays}½")
+                                    }.joinToString(" • ").ifEmpty { "0 दिन" }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -682,7 +699,9 @@ fun HomeScreen(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp)
                                         ) {
                                             Box(
                                                 modifier = Modifier
@@ -694,13 +713,16 @@ fun HomeScreen(
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = palette.textPrimary,
-                                                maxLines = 1
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
                                             Text(
-                                                text = "($daysText)",
+                                                text = "($siteSummaryText)",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = palette.textMuted
+                                                color = palette.textMuted,
+                                                maxLines = 1
                                             )
                                         }
                                         Text(
@@ -1213,7 +1235,9 @@ fun StatCard(
                 text = label,
                 fontSize = 10.sp,
                 color = palette.textSecondary,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
