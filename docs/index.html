@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="hi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Hajiri" />
+  <meta name="apple-mobile-web-app-title" content="हाजिरी" />
   <meta name="theme-color" content="#0b1120" />
-  <title>Hajiri (हाज़िरी) — Synced Web App</title>
+  <title>हाजिरी (Hajiri) — Web App</title>
   <link rel="manifest" href="manifest.json" />
   <style>
     :root {
@@ -18,13 +18,13 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --green: #22c55e;
-      --green-bg: rgba(34, 197, 94, 0.16);
+      --green-bg: rgba(34, 197, 94, 0.18);
       --red: #ef4444;
-      --red-bg: rgba(239, 68, 68, 0.16);
+      --red-bg: rgba(239, 68, 68, 0.18);
       --amber: #f59e0b;
-      --amber-bg: rgba(245, 158, 11, 0.16);
+      --amber-bg: rgba(245, 158, 11, 0.18);
       --blue: #38bdf8;
-      --blue-bg: rgba(56, 189, 248, 0.16);
+      --purple: #8b5cf6;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -35,47 +35,74 @@
       padding-bottom: 84px;
     }
     .header {
-      padding: 16px 18px 12px;
+      padding: 14px 16px 10px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       position: sticky;
       top: 0;
-      background: rgba(11, 17, 32, 0.88);
+      background: rgba(11, 17, 32, 0.9);
       backdrop-filter: blur(12px);
       z-index: 10;
       border-bottom: 1px solid var(--border);
     }
     .header h1 { font-size: 20px; font-weight: 800; }
-    .header .sub { font-size: 12px; color: var(--muted); }
-    .container { max-width: 520px; margin: 0 auto; padding: 14px 16px; }
+    .header .sub { font-size: 11px; color: var(--muted); }
+    .container { max-width: 520px; margin: 0 auto; padding: 12px 14px; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 16px;
-      margin-bottom: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
       backdrop-filter: blur(12px);
     }
     .card-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
-    .summary-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .summary-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .summary-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
     .stat-box {
-      background: rgba(15, 23, 42, 0.6);
+      background: rgba(15, 23, 42, 0.65);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 12px;
+      padding: 10px;
+      text-align: center;
     }
     .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-    .stat-val { font-size: 18px; font-weight: 800; }
-    .stat-val.green { color: var(--green); }
-    .stat-val.amber { color: var(--amber); }
-    .stat-val.blue { color: var(--blue); }
-    .stat-val.red { color: var(--red); }
+    .stat-val { font-size: 17px; font-weight: 800; }
+    .green { color: var(--green); }
+    .amber { color: var(--amber); }
+    .blue { color: var(--blue); }
+    .red { color: var(--red); }
 
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; margin-top: 10px; }
-    input {
+    /* Calendar Grid */
+    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cal-nav { background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 5px 12px; cursor: pointer; font-weight: 700; }
+    .cal-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .cal-day {
+      aspect-ratio: 1;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.5);
+      cursor: pointer;
+    }
+    .cal-day.empty { border: none; background: transparent; cursor: default; }
+    .cal-day.st-present { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+    .cal-day.st-absent { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+    .cal-day.st-half_day { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+    .cal-day.selected { box-shadow: 0 0 0 2px #fff; }
+    .cal-tag { font-size: 9px; font-weight: 800; opacity: 0.9; }
+
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; margin-top: 10px; }
+    input, select {
       width: 100%;
-      padding: 11px 12px;
+      padding: 10px 12px;
       border-radius: 12px;
       border: 1px solid var(--border);
       background: rgba(15, 23, 42, 0.75);
@@ -85,7 +112,7 @@
     }
     .status-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
     .status-btn {
-      padding: 11px 8px;
+      padding: 10px 6px;
       border-radius: 12px;
       border: 1px solid var(--border);
       background: rgba(15, 23, 42, 0.6);
@@ -94,13 +121,13 @@
       font-size: 13px;
       cursor: pointer;
     }
-    .status-btn.active-P { background: var(--green-bg); border-color: var(--green); color: var(--green); }
-    .status-btn.active-HD { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
-    .status-btn.active-A { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+    .status-btn.active-present { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+    .status-btn.active-half_day { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+    .status-btn.active-absent { background: var(--red-bg); border-color: var(--red); color: var(--red); }
 
     .btn {
       width: 100%;
-      padding: 13px;
+      padding: 12px;
       border-radius: 14px;
       border: none;
       font-size: 14px;
@@ -116,41 +143,39 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 11px 0;
+      padding: 10px 0;
       border-bottom: 1px solid var(--border);
       font-size: 13px;
     }
     .list-item:last-child { border-bottom: none; }
     .pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .pill-P { background: var(--green-bg); color: var(--green); }
-    .pill-HD { background: var(--amber-bg); color: var(--amber); }
-    .pill-A { background: var(--red-bg); color: var(--red); }
 
     .nav {
       position: fixed;
       bottom: 0;
       left: 0;
       right: 0;
-      background: rgba(19, 28, 49, 0.94);
+      background: rgba(19, 28, 49, 0.95);
       backdrop-filter: blur(16px);
       border-top: 1px solid var(--border);
       display: flex;
       justify-content: space-around;
-      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
       z-index: 20;
     }
     .nav-btn {
       background: none;
       border: none;
       color: var(--muted);
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 600;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
       cursor: pointer;
-      padding: 4px 12px;
+      padding: 4px 8px;
     }
     .nav-btn.active { color: var(--green); }
     .nav-icon { font-size: 18px; }
@@ -158,7 +183,7 @@
     .tab.active { display: block; }
     .toast {
       position: fixed;
-      top: 70px;
+      top: 68px;
       left: 50%;
       transform: translateX(-50%);
       background: var(--green);
@@ -178,125 +203,158 @@
 <body>
   <div class="header">
     <div>
-      <h1>Hajiri (हाज़िरी)</h1>
-      <div class="sub" id="syncStatus">Connecting...</div>
+      <h1>हाजिरी (Hajiri)</h1>
+      <div class="sub" id="syncStatus">कनेक्ट हो रहा है...</div>
     </div>
-    <button class="pill pill-P" style="border:none;cursor:pointer;" onclick="window.shareApp()">Share 🔗</button>
+    <button class="pill pill-P" style="border:none;cursor:pointer;" onclick="window.shareApp()">शेयर 🔗</button>
   </div>
 
-  <div id="toast" class="toast">Saved!</div>
+  <div id="toast" class="toast">सेव हो गया!</div>
 
-  <!-- AUTH SCREEN -->
   <div id="authScreen" class="container" style="display:none;">
     <div class="card auth-box">
-      <h2>Sign in to Sync Hajiri</h2>
-      <p>Apne usi Google account se sign in karein jo aap Android Hajiri app mein use karte hain — dono jagah attendance apne-aap sync hogi.</p>
+      <h2>हाजिरी सिंक करने के लिए साइन इन करें</h2>
+      <p>अपने उसी Google अकाउंट से साइन इन करें जो आप Android हाजिरी ऐप में उपयोग करते हैं — दोनों जगह डेटा अपने-आप सिंक होगा।</p>
       <button class="btn btn-primary" onclick="window.loginGoogle()">Continue with Google</button>
     </div>
   </div>
 
-  <!-- MAIN APP -->
   <div id="appScreen" class="container" style="display:none;">
+    <!-- HOME TAB -->
     <div id="tab-home" class="tab active">
       <div class="card">
-        <div class="card-title">This Month Summary</div>
-        <div class="summary-grid">
-          <div class="stat-box">
-            <div class="stat-label">Present / Half-Day</div>
-            <div class="stat-val green" id="sumPresent">0 P / 0 HD</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-label">Overtime (OT)</div>
-            <div class="stat-val amber" id="sumOt">0 hrs</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-label">Advance Taken</div>
-            <div class="stat-val red" id="sumAdvance">₹0</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-label">Net Payable</div>
-            <div class="stat-val blue" id="sumNet">₹0</div>
-          </div>
+        <div class="cal-header">
+          <button class="cal-nav" onclick="window.changeMonth(-1)">‹</button>
+          <strong id="calMonthTitle">दिसंबर 2026</strong>
+          <button class="cal-nav" onclick="window.changeMonth(1)">›</button>
         </div>
+        <div class="cal-weekdays">
+          <div style="color:var(--red);">रवि</div><div>सोम</div><div>मंगल</div><div>बुध</div><div>गुरु</div><div>शुक्र</div><div>शनि</div>
+        </div>
+        <div class="cal-grid" id="calGrid"></div>
       </div>
 
       <div class="card">
-        <div class="card-title">Mark Attendance</div>
-        <label for="attDate">Date</label>
-        <input type="date" id="attDate" onchange="window.loadDateEntry()" />
-
-        <label>Status</label>
+        <div class="card-title">हाजिरी लगाएं <span id="selectedDateLabel" style="font-size:12px;color:var(--blue);"></span></div>
         <div class="status-row">
-          <button class="status-btn" id="btnP" onclick="window.setStatus('P')">✓ Present</button>
-          <button class="status-btn" id="btnHD" onclick="window.setStatus('HD')">◐ Half-Day</button>
-          <button class="status-btn" id="btnA" onclick="window.setStatus('A')">✕ Absent</button>
+          <button class="status-btn" id="btn-present" onclick="window.setStatus('present')">✓ हाजिर (P)</button>
+          <button class="status-btn" id="btn-half_day" onclick="window.setStatus('half_day')">◐ आधा (HD)</button>
+          <button class="status-btn" id="btn-absent" onclick="window.setStatus('absent')">✕ गैरहाजिर (A)</button>
         </div>
-
-        <label for="otHours">Overtime (Hours)</label>
-        <input type="number" id="otHours" min="0" step="0.5" placeholder="0" />
-
-        <label for="advAmount">Add Advance (₹)</label>
-        <input type="number" id="advAmount" min="0" placeholder="0" />
-
-        <label for="workSite">Work Site / Note</label>
-        <input type="text" id="workSite" placeholder="e.g. Site A, Mistri work..." />
-
-        <button class="btn btn-primary" onclick="window.saveAttendance()">Save &amp; Sync</button>
+        <div class="summary-2" style="margin-top:8px;">
+          <div>
+            <label for="otHours">ओवरटाइम (घंटे)</label>
+            <input type="number" id="otHours" min="0" step="0.5" placeholder="0" />
+          </div>
+          <div>
+            <label for="advAmount">एडवांस (₹)</label>
+            <input type="number" id="advAmount" min="0" placeholder="0" />
+          </div>
+        </div>
+        <label for="workSite">नोट / साइट</label>
+        <input type="text" id="workSite" placeholder="जैसे: साइट A, नोट..." />
+        <button class="btn btn-primary" onclick="window.saveAttendance()">हाजिरी सेव करें ✓</button>
       </div>
-    </div>
 
-    <div id="tab-history" class="tab">
       <div class="card">
-        <div class="card-title">
-          <span>Attendance History</span>
-          <input type="month" id="filterMonth" style="width:auto;padding:6px 10px;font-size:12px;" onchange="window.renderAll()" />
+        <div class="card-title">कुल हाजिरी व कमाई</div>
+        <div class="summary-3" style="margin-bottom:10px;">
+          <div class="stat-box"><div class="stat-label">हाजिरी</div><div class="stat-val green" id="sumPresent">0</div></div>
+          <div class="stat-box"><div class="stat-label">गैरहाजिर</div><div class="stat-val red" id="sumAbsent">0</div></div>
+          <div class="stat-box"><div class="stat-label">आधा दिन</div><div class="stat-val amber" id="sumHalf">0</div></div>
         </div>
-        <div id="historyList"></div>
+        <div class="summary-2">
+          <div class="stat-box"><div class="stat-label">कुल कमाई</div><div class="stat-val green" id="sumEarned">₹0</div></div>
+          <div class="stat-box"><div class="stat-label">हाथ में आएगा</div><div class="stat-val blue" id="sumNet">₹0</div></div>
+        </div>
       </div>
     </div>
 
+    <!-- EXPENSES TAB -->
     <div id="tab-expenses" class="tab">
       <div class="card">
-        <div class="card-title">Add Expense</div>
-        <label for="expTitle">Description</label>
-        <input type="text" id="expTitle" placeholder="e.g. Chai, Travel, Material" />
-        <label for="expAmount">Amount (₹)</label>
+        <div class="card-title">नया खर्च जोड़ें</div>
+        <label for="expAmount">राशि (₹)</label>
         <input type="number" id="expAmount" min="0" placeholder="0" />
-        <button class="btn btn-primary" onclick="window.addExpense()">Add Expense</button>
+        <label for="expTitle">किस चीज़ पर खर्च हुआ?</label>
+        <input type="text" id="expTitle" placeholder="जैसे: चाय, किराया, सामान" />
+        <button class="btn btn-primary" onclick="window.addExpense()">खर्च सेव करें ✓</button>
       </div>
       <div class="card">
-        <div class="card-title">Recent Expenses <span id="expTotal" style="color:var(--red);">₹0</span></div>
+        <div class="card-title">इस महीने का खर्च <span id="expTotal" class="red">₹0</span></div>
         <div id="expenseList"></div>
       </div>
     </div>
 
+    <!-- TRANSACTIONS TAB -->
+    <div id="tab-tx" class="tab">
+      <div class="card">
+        <div class="card-title">नया लेनदेन (उधार / जमा)</div>
+        <label for="txPerson">व्यक्ति का नाम</label>
+        <input type="text" id="txPerson" placeholder="नाम लिखें..." />
+        <div class="summary-2">
+          <div>
+            <label for="txAmount">राशि (₹)</label>
+            <input type="number" id="txAmount" min="0" placeholder="0" />
+          </div>
+          <div>
+            <label for="txType">प्रकार</label>
+            <select id="txType">
+              <option value="given">दिए / उधार दिए</option>
+              <option value="taken">लिए / जमा किए</option>
+            </select>
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="window.addTx()">लेनदेन सेव करें ✓</button>
+      </div>
+      <div class="card">
+        <div class="card-title">लेनदेन का विवरण</div>
+        <div id="txList"></div>
+      </div>
+    </div>
+
+    <!-- REPORTS TAB -->
+    <div id="tab-reports" class="tab">
+      <div class="card">
+        <div class="card-title">इस महीने का हिसाब</div>
+        <div class="list-item"><span>✅ हाजिर दिन</span><strong class="green" id="repP">0 दिन</strong></div>
+        <div class="list-item"><span>❌ गैरहाजिर</span><strong class="red" id="repA">0 दिन</strong></div>
+        <div class="list-item"><span>◐ आधा दिन</span><strong class="amber" id="repHD">0 दिन</strong></div>
+        <div class="list-item"><span>⏰ ओवरटाइम</span><strong class="amber" id="repOT">0 घंटे</strong></div>
+        <div class="list-item"><span>💳 एडवांस</span><strong class="red" id="repAdv">-₹0</strong></div>
+        <div class="list-item"><span>🤑 हाथ में आएगा</span><strong class="blue" id="repNet">₹0</strong></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
     <div id="tab-settings" class="tab">
       <div class="card">
-        <div class="card-title">Account</div>
+        <div class="card-title">अकाउंट</div>
         <div id="userEmail" style="font-size:13px;color:var(--muted);margin-bottom:8px;"></div>
-        <button class="btn btn-danger" onclick="window.logoutGoogle()">Sign Out</button>
+        <button class="btn btn-danger" onclick="window.logoutGoogle()">लॉगआउट</button>
       </div>
       <div class="card">
-        <div class="card-title">Wage Settings</div>
-        <label for="dailyWage">Daily Wage (₹)</label>
-        <input type="number" id="dailyWage" min="0" placeholder="500" />
-        <label for="otRate">Overtime Hourly Rate (₹)</label>
-        <input type="number" id="otRate" min="0" placeholder="75" />
-        <button class="btn btn-primary" onclick="window.saveSettings()">Save Settings</button>
+        <div class="card-title">दिन की हाजिरी दर</div>
+        <label for="dailyWage">दैनिक वेतन (₹)</label>
+        <input type="number" id="dailyWage" min="0" placeholder="600" />
+        <label for="otRate">ओवरटाइम दर (₹/घंटा)</label>
+        <input type="number" id="otRate" min="0" placeholder="50" />
+        <button class="btn btn-primary" onclick="window.saveSettings()">सेटिंग्स सेव करें</button>
       </div>
       <div class="card">
-        <div class="card-title">Share App (iOS &amp; Android)</div>
+        <div class="card-title">ऐप लिंक शेयर करें</div>
         <input type="text" readonly value="https://revantram.github.io/hajiri-app/" style="color:var(--blue);font-weight:600;" />
-        <button class="btn btn-secondary" onclick="window.shareApp()">Copy / Share App Link</button>
+        <button class="btn btn-secondary" onclick="window.shareApp()">लिंक कॉपी / शेयर करें</button>
       </div>
     </div>
   </div>
 
   <nav class="nav" id="bottomNav" style="display:none;">
-    <button class="nav-btn active" onclick="window.switchTab('home', this)"><span class="nav-icon">🏠</span>Home</button>
-    <button class="nav-btn" onclick="window.switchTab('history', this)"><span class="nav-icon">📅</span>History</button>
-    <button class="nav-btn" onclick="window.switchTab('expenses', this)"><span class="nav-icon">💸</span>Expenses</button>
-    <button class="nav-btn" onclick="window.switchTab('settings', this)"><span class="nav-icon">⚙️</span>Settings</button>
+    <button class="nav-btn active" onclick="window.switchTab('home', this)"><span class="nav-icon">🏠</span>होम</button>
+    <button class="nav-btn" onclick="window.switchTab('expenses', this)"><span class="nav-icon">💸</span>खर्च</button>
+    <button class="nav-btn" onclick="window.switchTab('tx', this)"><span class="nav-icon">🤝</span>लेनदेन</button>
+    <button class="nav-btn" onclick="window.switchTab('reports', this)"><span class="nav-icon">📊</span>रिपोर्ट</button>
+    <button class="nav-btn" onclick="window.switchTab('settings', this)"><span class="nav-icon">⚙️</span>सेटिंग्स</button>
   </nav>
 
   <script type="module">
@@ -318,9 +376,20 @@
     const db = getFirestore(app, "ai-studio-android-hajiriap-1cd30778-e1e8-4a2b-919b-0ee291516345");
 
     let currentUser = null;
-    let currentStatus = "P";
+    let currentStatus = "present";
+    let selectedDate = new Date().toISOString().slice(0, 10);
+    let viewMonth = selectedDate.slice(0, 7);
     let unsubs = [];
-    const data = { wage: 500, otRate: 75, attendance: {}, overtime: {}, advances: [], expenses: [] };
+    const data = { wage: 600, otRate: 50, attendance: {}, overtime: {}, advances: [], expenses: [], transactions: [] };
+
+    function normStatus(s) {
+      if (!s) return "";
+      const v = String(s).toLowerCase();
+      if (v === "p" || v === "present") return "present";
+      if (v === "a" || v === "absent") return "absent";
+      if (v === "hd" || v === "half_day" || v === "halfday") return "half_day";
+      return v;
+    }
 
     function showToast(msg) {
       const t = document.getElementById("toast");
@@ -332,13 +401,13 @@
     window.loginGoogle = async () => {
       const provider = new GoogleAuthProvider();
       try {
-        document.getElementById("syncStatus").textContent = "Opening Google Sign-In...";
+        document.getElementById("syncStatus").textContent = "Google Sign-In खुल रहा है...";
         await signInWithPopup(auth, provider);
       } catch (e) {
         if (e.code === "auth/popup-blocked") {
           await signInWithRedirect(auth, provider);
         } else {
-          document.getElementById("syncStatus").textContent = "Sign in required";
+          document.getElementById("syncStatus").textContent = "साइन इन करें";
           alert("Sign-in error: " + e.message);
         }
       }
@@ -357,18 +426,31 @@
       btn.classList.add("active");
     };
 
+    window.changeMonth = (delta) => {
+      const [y, m] = viewMonth.split("-").map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      viewMonth = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+      window.renderAll();
+    };
+
+    window.selectDate = (d) => {
+      selectedDate = d;
+      window.loadDateEntry();
+      window.renderCalendar();
+    };
+
     window.setStatus = (s) => {
       currentStatus = s;
-      ["P", "HD", "A"].forEach(k => {
-        document.getElementById("btn" + k).className = "status-btn" + (k === s ? " active-" + k : "");
+      ["present", "half_day", "absent"].forEach(k => {
+        document.getElementById("btn-" + k).className = "status-btn" + (k === s ? " active-" + k : "");
       });
     };
 
     window.loadDateEntry = () => {
-      const d = document.getElementById("attDate").value;
-      const att = data.attendance[d] || {};
-      const ot = data.overtime[d] || {};
-      window.setStatus(att.status || "P");
+      document.getElementById("selectedDateLabel").textContent = selectedDate;
+      const att = data.attendance[selectedDate] || {};
+      const ot = data.overtime[selectedDate] || {};
+      window.setStatus(normStatus(att.status) || "present");
       document.getElementById("otHours").value = ot.hours || "";
       document.getElementById("advAmount").value = "";
       document.getElementById("workSite").value = att.note || "";
@@ -376,24 +458,22 @@
 
     window.saveAttendance = async () => {
       if (!currentUser) return;
-      const d = document.getElementById("attDate").value;
-      if (!d) return;
       const uid = currentUser.uid;
       const ot = parseFloat(document.getElementById("otHours").value) || 0;
       const adv = parseFloat(document.getElementById("advAmount").value) || 0;
       const note = document.getElementById("workSite").value.trim();
 
-      await setDoc(doc(db, "users", uid, "attendance", d), {
+      await setDoc(doc(db, "users", uid, "attendance", selectedDate), {
         status: currentStatus,
-        date: d,
+        date: selectedDate,
         note,
         updatedAt: Date.now()
       }, { merge: true });
 
       if (ot > 0) {
-        await setDoc(doc(db, "users", uid, "overtime", d), {
+        await setDoc(doc(db, "users", uid, "overtime", selectedDate), {
           hours: ot,
-          date: d,
+          date: selectedDate,
           updatedAt: Date.now()
         }, { merge: true });
       }
@@ -401,101 +481,140 @@
       if (adv > 0) {
         await addDoc(collection(db, "users", uid, "advances"), {
           amount: adv,
-          date: d,
+          date: selectedDate,
           note: note || "Advance",
           createdAt: Date.now()
         });
         document.getElementById("advAmount").value = "";
       }
-      showToast("Synced with Hajiri!");
+      showToast("हाजिरी सिंक हो गई!");
     };
 
     window.addExpense = async () => {
       if (!currentUser) return;
       const title = document.getElementById("expTitle").value.trim();
       const amount = parseFloat(document.getElementById("expAmount").value) || 0;
-      if (!title || amount <= 0) return;
+      if (amount <= 0) return;
       await addDoc(collection(db, "users", currentUser.uid, "expenses"), {
-        title,
+        note: title || "खर्च",
+        title: title || "खर्च",
         amount,
         date: new Date().toISOString().slice(0, 10),
         createdAt: Date.now()
       });
       document.getElementById("expTitle").value = "";
       document.getElementById("expAmount").value = "";
-      showToast("Expense synced!");
+      showToast("खर्च सेव हो गया!");
+    };
+
+    window.addTx = async () => {
+      if (!currentUser) return;
+      const personName = document.getElementById("txPerson").value.trim();
+      const amount = parseFloat(document.getElementById("txAmount").value) || 0;
+      const type = document.getElementById("txType").value;
+      if (!personName || amount <= 0) return;
+      await addDoc(collection(db, "users", currentUser.uid, "transactions"), {
+        personName,
+        amount,
+        type,
+        date: new Date().toISOString().slice(0, 10),
+        createdAt: Date.now()
+      });
+      document.getElementById("txPerson").value = "";
+      document.getElementById("txAmount").value = "";
+      showToast("लेनदेन सेव हो गया!");
     };
 
     window.saveSettings = async () => {
       if (!currentUser) return;
-      const wage = parseFloat(document.getElementById("dailyWage").value) || 500;
-      const otRate = parseFloat(document.getElementById("otRate").value) || 75;
+      const wage = parseFloat(document.getElementById("dailyWage").value) || 600;
+      const otRate = parseFloat(document.getElementById("otRate").value) || 50;
       await setDoc(doc(db, "users", currentUser.uid, "settings", "main"), {
         dailyWage: wage,
         otRate,
         updatedAt: Date.now()
       }, { merge: true });
-      showToast("Settings synced!");
+      showToast("सेटिंग्स सेव हो गईं!");
     };
 
     window.shareApp = () => {
       const url = "https://revantram.github.io/hajiri-app/";
       if (navigator.share) {
-        navigator.share({ title: "Hajiri App", text: "Open Hajiri Attendance & Expense Tracker:", url });
+        navigator.share({ title: "हाजिरी ऐप", text: "हाजिरी ऐप खोलें:", url });
       } else if (navigator.clipboard) {
-        navigator.clipboard.writeText(url).then(() => showToast("Link copied!"));
+        navigator.clipboard.writeText(url).then(() => showToast("लिंक कॉपी हो गया!"));
       }
     };
 
+    window.renderCalendar = () => {
+      const [y, m] = viewMonth.split("-").map(Number);
+      const months = ["जनवरी","फरवरी","मार्च","अप्रैल","मई","जून","जुलाई","अगस्त","सितंबर","अक्टूबर","नवंबर","दिसंबर"];
+      document.getElementById("calMonthTitle").textContent = `${months[m - 1]} ${y}`;
+
+      const firstDay = new Date(y, m - 1, 1).getDay();
+      const daysInMonth = new Date(y, m, 0).getDate();
+      let html = "";
+      for (let i = 0; i < firstDay; i++) html += `<div class="cal-day empty"></div>`;
+      for (let d = 1; d <= daysInMonth; d++) {
+        const key = `${viewMonth}-${String(d).padStart(2, "0")}`;
+        const st = normStatus((data.attendance[key] || {}).status);
+        const tag = st === "present" ? "P" : st === "absent" ? "A" : st === "half_day" ? "½" : "";
+        const cls = `cal-day ${st ? "st-" + st : ""} ${key === selectedDate ? "selected" : ""}`;
+        html += `<div class="${cls}" onclick="window.selectDate('${key}')"><span>${d}</span>${tag ? `<span class="cal-tag">${tag}</span>` : ""}</div>`;
+      }
+      document.getElementById("calGrid").innerHTML = html;
+    };
+
     window.renderAll = () => {
-      const month = document.getElementById("filterMonth").value || new Date().toISOString().slice(0, 7);
-      let p = 0, hd = 0, ot = 0, adv = 0;
+      window.renderCalendar();
+      let p = 0, a = 0, hd = 0, ot = 0, adv = 0;
 
       Object.entries(data.attendance).forEach(([d, e]) => {
-        if (!d.startsWith(month)) return;
-        if (e.status === "P") p++;
-        if (e.status === "HD") hd++;
+        if (!d.startsWith(viewMonth)) return;
+        const st = normStatus(e.status);
+        if (st === "present") p++;
+        else if (st === "absent") a++;
+        else if (st === "half_day") hd++;
       });
       Object.entries(data.overtime).forEach(([d, e]) => {
-        if (d.startsWith(month)) ot += (e.hours || 0);
+        if (d.startsWith(viewMonth)) ot += (e.hours || 0);
       });
-      data.advances.forEach(a => {
-        if ((a.date || "").startsWith(month)) adv += (a.amount || 0);
+      data.advances.forEach(x => {
+        if ((x.date || "").startsWith(viewMonth)) adv += (x.amount || 0);
       });
 
       const earned = (p * data.wage) + (hd * (data.wage / 2)) + (ot * data.otRate);
       const net = earned - adv;
 
-      document.getElementById("sumPresent").textContent = `${p} P / ${hd} HD`;
-      document.getElementById("sumOt").textContent = `${ot} hrs`;
-      document.getElementById("sumAdvance").textContent = `₹${adv}`;
+      document.getElementById("sumPresent").textContent = p;
+      document.getElementById("sumAbsent").textContent = a;
+      document.getElementById("sumHalf").textContent = hd;
+      document.getElementById("sumEarned").textContent = `₹${earned}`;
       document.getElementById("sumNet").textContent = `₹${net}`;
 
-      const entries = Object.entries(data.attendance)
-        .filter(([d]) => d.startsWith(month))
-        .sort((a, b) => b[0].localeCompare(a[0]));
+      document.getElementById("repP").textContent = `${p} दिन`;
+      document.getElementById("repA").textContent = `${a} दिन`;
+      document.getElementById("repHD").textContent = `${hd} दिन`;
+      document.getElementById("repOT").textContent = `${ot} घंटे`;
+      document.getElementById("repAdv").textContent = `-₹${adv}`;
+      document.getElementById("repNet").textContent = `₹${net}`;
 
-      document.getElementById("historyList").innerHTML = entries.length ? entries.map(([d, e]) => {
-        const otH = (data.overtime[d] && data.overtime[d].hours) || 0;
-        return `
-          <div class="list-item">
-            <div>
-              <strong>${d}</strong>
-              <div style="font-size:11px;color:var(--muted);">${e.note || "No note"} ${otH ? "• OT: " + otH + "h" : ""}</div>
-            </div>
-            <span class="pill pill-${e.status}">${e.status}</span>
-          </div>
-        `;
-      }).join("") : `<div style="color:var(--muted);font-size:13px;">No records for ${month}.</div>`;
-
-      const expTotal = data.expenses.reduce((s, x) => s + (x.amount || 0), 0);
+      const monthExp = data.expenses.filter(x => (x.date || "").startsWith(viewMonth));
+      const expTotal = monthExp.reduce((s, x) => s + (x.amount || 0), 0);
       document.getElementById("expTotal").textContent = `₹${expTotal}`;
-      document.getElementById("expenseList").innerHTML = data.expenses.length ? data.expenses.map(x => `
+      document.getElementById("expenseList").innerHTML = monthExp.length ? monthExp.map(x => `
         <div class="list-item">
-          <div><strong>${x.title || x.description || "Expense"}</strong><div style="font-size:11px;color:var(--muted);">${x.date || ""}</div></div>
-          <strong style="color:var(--red);">₹${x.amount || 0}</strong>
+          <div><strong>${x.note || x.title || x.description || x.category || "खर्च"}</strong><div style="font-size:11px;color:var(--muted);">${x.date || ""}</div></div>
+          <strong class="red">₹${x.amount || 0}</strong>
         </div>
-      `).join("") : `<div style="color:var(--muted);font-size:13px;">No expenses yet.</div>`;
+      `).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई खर्च नहीं है।</div>`;
+
+      document.getElementById("txList").innerHTML = data.transactions.length ? data.transactions.map(t => `
+        <div class="list-item">
+          <div><strong>${t.personName || t.name || "व्यक्ति"}</strong><div style="font-size:11px;color:var(--muted);">${t.date || ""} • ${t.type === "taken" ? "लिए" : "दिए"}</div></div>
+          <strong class="${t.type === "taken" ? "green" : "amber"}">₹${t.amount || 0}</strong>
+        </div>
+      `).join("") : `<div style="color:var(--muted);font-size:13px;">कोई लेनदेन नहीं है।</div>`;
 
       document.getElementById("dailyWage").value = data.wage;
       document.getElementById("otRate").value = data.otRate;
@@ -525,7 +644,12 @@
       }));
 
       unsubs.push(onSnapshot(collection(db, "users", uid, "expenses"), snap => {
-        data.expenses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        data.expenses = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.date||"").localeCompare(a.date||""));
+        window.renderAll();
+      }));
+
+      unsubs.push(onSnapshot(collection(db, "users", uid, "transactions"), snap => {
+        data.transactions = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.date||"").localeCompare(a.date||""));
         window.renderAll();
       }));
 
@@ -545,8 +669,8 @@
         document.getElementById("authScreen").style.display = "none";
         document.getElementById("appScreen").style.display = "block";
         document.getElementById("bottomNav").style.display = "flex";
-        document.getElementById("syncStatus").textContent = "Synced • " + (user.email || "Google");
-        document.getElementById("userEmail").textContent = "Signed in as: " + (user.email || user.uid);
+        document.getElementById("syncStatus").textContent = "सिंक चालू • " + (user.email || "Google");
+        document.getElementById("userEmail").textContent = "अकाउंट: " + (user.email || user.uid);
         startSync(user.uid);
       } else {
         unsubs.forEach(u => u());
@@ -554,13 +678,9 @@
         document.getElementById("authScreen").style.display = "block";
         document.getElementById("appScreen").style.display = "none";
         document.getElementById("bottomNav").style.display = "none";
-        document.getElementById("syncStatus").textContent = "Sign in required";
+        document.getElementById("syncStatus").textContent = "साइन इन करें";
       }
     });
-
-    const today = new Date().toISOString().slice(0, 10);
-    document.getElementById("attDate").value = today;
-    document.getElementById("filterMonth").value = today.slice(0, 7);
   </script>
 </body>
 </html>
