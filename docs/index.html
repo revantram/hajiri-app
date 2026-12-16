@@ -599,15 +599,29 @@
       document.getElementById("repAdv").textContent = `-₹${adv}`;
       document.getElementById("repNet").textContent = `₹${net}`;
 
-      const monthExp = data.expenses.filter(x => (x.date || "").startsWith(viewMonth));
+      const getDocMonth = (x) => {
+        const d = x.date || x.dateKey || x.expenseDate || "";
+        if (typeof d === "string" && d.length >= 7) return d.slice(0, 7);
+        const ts = x.timestamp || x.createdAt;
+        if (typeof ts === "number") return new Date(ts).toISOString().slice(0, 7);
+        return "";
+      };
+
+      const monthExp = data.expenses.filter(x => {
+        const m = getDocMonth(x);
+        return !m || m === viewMonth;
+      });
       const expTotal = monthExp.reduce((s, x) => s + (x.amount || 0), 0);
       document.getElementById("expTotal").textContent = `₹${expTotal}`;
-      document.getElementById("expenseList").innerHTML = monthExp.length ? monthExp.map(x => `
+      document.getElementById("expenseList").innerHTML = monthExp.length ? monthExp.map(x => {
+        const dStr = x.date || x.dateKey || x.expenseDate || (x.createdAt ? new Date(x.createdAt).toISOString().slice(0, 10) : "");
+        return `
         <div class="list-item">
-          <div><strong>${x.note || x.title || x.description || x.category || "खर्च"}</strong><div style="font-size:11px;color:var(--muted);">${x.date || ""}</div></div>
+          <div><strong>${x.note || x.title || x.description || x.category || "खर्च"}</strong><div style="font-size:11px;color:var(--muted);">${dStr}</div></div>
           <strong class="red">₹${x.amount || 0}</strong>
         </div>
-      `).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई खर्च नहीं है।</div>`;
+      `;
+      }).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई खर्च नहीं है।</div>`;
 
       document.getElementById("txList").innerHTML = data.transactions.length ? data.transactions.map(t => `
         <div class="list-item">
