@@ -383,7 +383,6 @@
     });
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-    import { getFirestore, collection, doc, setDoc, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyAlxOtJ7yEZ7SUOPNv0Jjzu8wUiPQl_D_c",
@@ -396,7 +395,14 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
-    const db = getFirestore(app, "ai-studio-android-hajiriap-1cd30778-e1e8-4a2b-919b-0ee291516345");
+    let db = null;
+    let fsApi = null;
+    async function ensureDb() {
+      if (db) return db;
+      fsApi = await import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js");
+      db = fsApi.getFirestore(app, "ai-studio-android-hajiriap-1cd30778-e1e8-4a2b-919b-0ee291516345");
+      return db;
+    }
 
     let currentUser = null;
     let currentStatus = "present";
@@ -486,7 +492,8 @@
       const adv = parseFloat(document.getElementById("advAmount").value) || 0;
       const note = document.getElementById("workSite").value.trim();
 
-      await setDoc(doc(db, "users", uid, "attendance", selectedDate), {
+      await ensureDb();
+      await fsApi.setDoc(fsApi.doc(db, "users", uid, "attendance", selectedDate), {
         status: currentStatus,
         date: selectedDate,
         note,
@@ -494,7 +501,7 @@
       }, { merge: true });
 
       if (ot > 0) {
-        await setDoc(doc(db, "users", uid, "overtime", selectedDate), {
+        await fsApi.setDoc(fsApi.doc(db, "users", uid, "overtime", selectedDate), {
           hours: ot,
           date: selectedDate,
           updatedAt: Date.now()
@@ -502,7 +509,7 @@
       }
 
       if (adv > 0) {
-        await addDoc(collection(db, "users", uid, "advances"), {
+        await fsApi.addDoc(fsApi.collection(db, "users", uid, "advances"), {
           amount: adv,
           date: selectedDate,
           note: note || "Advance",
@@ -518,7 +525,8 @@
       const title = document.getElementById("expTitle").value.trim();
       const amount = parseFloat(document.getElementById("expAmount").value) || 0;
       if (amount <= 0) return;
-      await addDoc(collection(db, "users", currentUser.uid, "expenses"), {
+      await ensureDb();
+      await fsApi.addDoc(fsApi.collection(db, "users", currentUser.uid, "expenses"), {
         note: title || "खर्च",
         title: title || "खर्च",
         amount,
@@ -536,7 +544,8 @@
       const amount = parseFloat(document.getElementById("txAmount").value) || 0;
       const type = document.getElementById("txType").value;
       if (!personName || amount <= 0) return;
-      await addDoc(collection(db, "users", currentUser.uid, "transactions"), {
+      await ensureDb();
+      await fsApi.addDoc(fsApi.collection(db, "users", currentUser.uid, "transactions"), {
         personName,
         amount,
         type,
@@ -552,7 +561,8 @@
       if (!currentUser) return;
       const wage = parseFloat(document.getElementById("dailyWage").value) || 600;
       const otRate = parseFloat(document.getElementById("otRate").value) || 50;
-      await setDoc(doc(db, "users", currentUser.uid, "settings", "main"), {
+      await ensureDb();
+      await fsApi.setDoc(fsApi.doc(db, "users", currentUser.uid, "settings", "main"), {
         dailyWage: wage,
         otRate,
         updatedAt: Date.now()
@@ -694,40 +704,41 @@
       document.getElementById("otRate").value = data.otRate;
     };
 
-    function startSync(uid) {
+    async function startSync(uid) {
+      await ensureDb();
       unsubs.forEach(u => u());
       unsubs = [];
 
-      unsubs.push(onSnapshot(collection(db, "users", uid, "attendance"), snap => {
+      unsubs.push(fsApi.onSnapshot(fsApi.collection(db, "users", uid, "attendance"), snap => {
         data.attendance = {};
         snap.forEach(d => { data.attendance[d.id] = d.data(); });
         window.loadDateEntry();
         window.renderAll();
       }));
 
-      unsubs.push(onSnapshot(collection(db, "users", uid, "overtime"), snap => {
+      unsubs.push(fsApi.onSnapshot(fsApi.collection(db, "users", uid, "overtime"), snap => {
         data.overtime = {};
         snap.forEach(d => { data.overtime[d.id] = d.data(); });
         window.loadDateEntry();
         window.renderAll();
       }));
 
-      unsubs.push(onSnapshot(collection(db, "users", uid, "advances"), snap => {
+      unsubs.push(fsApi.onSnapshot(fsApi.collection(db, "users", uid, "advances"), snap => {
         data.advances = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         window.renderAll();
       }));
 
-      unsubs.push(onSnapshot(collection(db, "users", uid, "expenses"), snap => {
+      unsubs.push(fsApi.onSnapshot(fsApi.collection(db, "users", uid, "expenses"), snap => {
         data.expenses = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.date||"").localeCompare(a.date||""));
         window.renderAll();
       }));
 
-      unsubs.push(onSnapshot(collection(db, "users", uid, "transactions"), snap => {
+      unsubs.push(fsApi.onSnapshot(fsApi.collection(db, "users", uid, "transactions"), snap => {
         data.transactions = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a,b) => (b.date||"").localeCompare(a.date||""));
         window.renderAll();
       }));
 
-      unsubs.push(onSnapshot(collection(db, "users", uid, "settings"), snap => {
+      unsubs.push(fsApi.onSnapshot(fsApi.collection(db, "users", uid, "settings"), snap => {
         snap.forEach(d => {
           const s = d.data();
           if (s.dailyWage) data.wage = s.dailyWage;
