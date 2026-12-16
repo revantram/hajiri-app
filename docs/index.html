@@ -2,158 +2,452 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hajiri — Daily Attendance & Expense Tracker</title>
-  <meta name="description" content="Hajiri (हाज़िरी) — Track daily attendance, overtime, advances, work sites, and expenses effortlessly." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Hajiri" />
+  <meta name="theme-color" content="#0b1120" />
+  <title>Hajiri (हाज़िरी) — Web App</title>
+  <link rel="manifest" href="manifest.json" />
   <style>
     :root {
       --bg: #0b1120;
+      --surface: #131c31;
       --card: rgba(255, 255, 255, 0.06);
       --border: rgba(255, 255, 255, 0.12);
       --text: #f8fafc;
       --muted: #94a3b8;
-      --accent: #22c55e;
-      --accent-hover: #16a34a;
-      --secondary: #38bdf8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.16);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.16);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.16);
+      --blue: #38bdf8;
+      --blue-bg: rgba(56, 189, 248, 0.16);
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 65%);
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 60%);
       color: var(--text);
       min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 16px;
+      padding-bottom: 84px;
     }
-    .container {
-      width: 100%;
-      max-width: 480px;
+    .header {
+      padding: 18px 18px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      background: rgba(11, 17, 32, 0.85);
+      backdrop-filter: blur(12px);
+      z-index: 10;
+      border-bottom: 1px solid var(--border);
+    }
+    .header h1 { font-size: 20px; font-weight: 800; }
+    .header .sub { font-size: 12px; color: var(--muted); }
+    .container { max-width: 520px; margin: 0 auto; padding: 14px 16px; }
+    .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 24px;
-      padding: 32px 24px;
-      backdrop-filter: blur(16px);
-      text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 14px;
+      backdrop-filter: blur(12px);
     }
-    .badge {
-      display: inline-block;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--accent);
-      background: rgba(34, 197, 94, 0.14);
-      border: 1px solid rgba(34, 197, 94, 0.3);
-      padding: 5px 12px;
-      border-radius: 999px;
-      margin-bottom: 16px;
+    .card-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
     }
-    h1 {
-      font-size: 28px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      margin-bottom: 8px;
-    }
-    .subtitle {
-      color: var(--muted);
-      font-size: 15px;
-      line-height: 1.5;
-      margin-bottom: 24px;
-    }
-    .features {
-      text-align: left;
-      background: rgba(15, 23, 42, 0.55);
+    .stat-box {
+      background: rgba(15, 23, 42, 0.6);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 16px 18px;
-      margin-bottom: 24px;
-      font-size: 14px;
-      line-height: 1.7;
-      color: #cbd5e1;
-    }
-    .btn {
-      display: block;
-      width: 100%;
-      padding: 14px 18px;
       border-radius: 14px;
-      font-size: 15px;
-      font-weight: 700;
-      text-decoration: none;
-      cursor: pointer;
-      border: none;
-      transition: transform 0.15s ease, background 0.15s ease;
+      padding: 12px;
     }
-    .btn:active { transform: scale(0.98); }
-    .btn-primary {
-      background: var(--accent);
-      color: #052e16;
-      margin-bottom: 12px;
-    }
-    .btn-primary:hover { background: var(--accent-hover); color: #ffffff; }
-    .btn-secondary {
-      background: rgba(255, 255, 255, 0.08);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-    .btn-secondary:hover { background: rgba(255, 255, 255, 0.14); }
-    .ios-note {
-      margin-top: 20px;
-      padding: 12px 14px;
+    .stat-label { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    .stat-val { font-size: 18px; font-weight: 800; }
+    .stat-val.green { color: var(--green); }
+    .stat-val.amber { color: var(--amber); }
+    .stat-val.blue { color: var(--blue); }
+    .stat-val.red { color: var(--red); }
+
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; margin-top: 10px; }
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
       border-radius: 12px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      color: #bae6fd;
-      font-size: 13px;
-      line-height: 1.5;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.75);
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
     }
-    .toast {
-      margin-top: 12px;
+    .status-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .status-btn {
+      padding: 11px 8px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.6);
+      color: var(--text);
+      font-weight: 700;
       font-size: 13px;
-      color: var(--accent);
-      min-height: 18px;
+      cursor: pointer;
+    }
+    .status-btn.active-P { background: var(--green-bg); border-color: var(--green); color: var(--green); }
+    .status-btn.active-HD { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+    .status-btn.active-A { background: var(--red-bg); border-color: var(--red); color: var(--red); }
+
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border-radius: 14px;
+      border: none;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-top: 12px;
+    }
+    .btn-primary { background: var(--green); color: #052e16; }
+    .btn-secondary { background: rgba(255,255,255,0.08); color: var(--text); border: 1px solid var(--border); }
+
+    .list-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .list-item:last-child { border-bottom: none; }
+    .pill {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pill-P { background: var(--green-bg); color: var(--green); }
+    .pill-HD { background: var(--amber-bg); color: var(--amber); }
+    .pill-A { background: var(--red-bg); color: var(--red); }
+
+    .nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(19, 28, 49, 0.94);
+      backdrop-filter: blur(16px);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      z-index: 20;
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      cursor: pointer;
+      padding: 4px 12px;
+    }
+    .nav-btn.active { color: var(--green); }
+    .nav-icon { font-size: 18px; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .toast {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--green);
+      color: #052e16;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      display: none;
+      z-index: 30;
     }
   </style>
 </head>
 <body>
-  <main class="container">
-    <span class="badge">Hajiri App</span>
-    <h1>Hajiri (हाज़िरी)</h1>
-    <p class="subtitle">Daily Attendance, Overtime, Advances &amp; Expense Tracker</p>
+  <div class="header">
+    <div>
+      <h1>Hajiri (हाज़िरी)</h1>
+      <div class="sub" id="monthLabel">Attendance &amp; Expense Tracker</div>
+    </div>
+    <button class="pill pill-P" style="border:none;cursor:pointer;" onclick="shareApp()">Share 🔗</button>
+  </div>
 
-    <div class="features">
-      <div>✓ Mark Present, Absent, Half-Day &amp; Overtime</div>
-      <div>✓ Track Advances, Payments &amp; Work Sites</div>
-      <div>✓ Export Salary Slips &amp; Expense Reports (PDF)</div>
-      <div>✓ Cloud Sync with Google Sign-In</div>
+  <div id="toast" class="toast">Saved!</div>
+
+  <div class="container">
+    <!-- HOME TAB -->
+    <div id="tab-home" class="tab active">
+      <div class="card">
+        <div class="card-title">This Month Summary</div>
+        <div class="summary-grid">
+          <div class="stat-box">
+            <div class="stat-label">Present / Half-Day</div>
+            <div class="stat-val green" id="sumPresent">0 P / 0 HD</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Overtime (OT)</div>
+            <div class="stat-val amber" id="sumOt">0 hrs</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Advance Taken</div>
+            <div class="stat-val red" id="sumAdvance">₹0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Net Payable</div>
+            <div class="stat-val blue" id="sumNet">₹0</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Mark Attendance</div>
+        <label for="attDate">Date</label>
+        <input type="date" id="attDate" onchange="loadDateEntry()" />
+
+        <label>Status</label>
+        <div class="status-row">
+          <button class="status-btn" id="btnP" onclick="setStatus('P')">✓ Present</button>
+          <button class="status-btn" id="btnHD" onclick="setStatus('HD')">◐ Half-Day</button>
+          <button class="status-btn" id="btnA" onclick="setStatus('A')">✕ Absent</button>
+        </div>
+
+        <label for="otHours">Overtime (Hours)</label>
+        <input type="number" id="otHours" min="0" step="0.5" placeholder="0" />
+
+        <label for="advAmount">Advance / Kharch (₹)</label>
+        <input type="number" id="advAmount" min="0" placeholder="0" />
+
+        <label for="workSite">Work Site / Note</label>
+        <input type="text" id="workSite" placeholder="e.g. Site A, Mistri work..." />
+
+        <button class="btn btn-primary" onclick="saveAttendance()">Save Attendance</button>
+      </div>
     </div>
 
-    <a class="btn btn-primary" href="https://github.com/revantram/hajiri-app/releases/latest" target="_blank" rel="noopener">
-      Download Android APK
-    </a>
-
-    <button class="btn btn-secondary" onclick="copyAppLink()">
-      Copy Shareable Link
-    </button>
-
-    <div class="ios-note">
-      <strong>Using iOS?</strong> Native iOS build is not on the App Store yet. Bookmark this page or check the GitHub Releases link above for updates.
+    <!-- HISTORY TAB -->
+    <div id="tab-history" class="tab">
+      <div class="card">
+        <div class="card-title">
+          <span>Attendance History</span>
+          <input type="month" id="filterMonth" style="width:auto;padding:6px 10px;font-size:12px;" onchange="renderAll()" />
+        </div>
+        <div id="historyList"></div>
+      </div>
     </div>
 
-    <div id="toast" class="toast"></div>
-  </main>
+    <!-- EXPENSES TAB -->
+    <div id="tab-expenses" class="tab">
+      <div class="card">
+        <div class="card-title">Add Expense</div>
+        <label for="expTitle">Description</label>
+        <input type="text" id="expTitle" placeholder="e.g. Chai, Travel, Material" />
+        <label for="expAmount">Amount (₹)</label>
+        <input type="number" id="expAmount" min="0" placeholder="0" />
+        <button class="btn btn-primary" onclick="addExpense()">Add Expense</button>
+      </div>
+      <div class="card">
+        <div class="card-title">Recent Expenses <span id="expTotal" style="color:var(--red);">₹0</span></div>
+        <div id="expenseList"></div>
+      </div>
+    </div>
+
+    <!-- SETTINGS TAB -->
+    <div id="tab-settings" class="tab">
+      <div class="card">
+        <div class="card-title">Wage Settings</div>
+        <label for="dailyWage">Daily Wage (₹)</label>
+        <input type="number" id="dailyWage" min="0" placeholder="500" />
+        <label for="otRate">Overtime Hourly Rate (₹)</label>
+        <input type="number" id="otRate" min="0" placeholder="75" />
+        <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Share App (iOS &amp; Android)</div>
+        <p style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+          iOS users can open this link in Safari and tap <strong>Share → Add to Home Screen</strong>.
+        </p>
+        <input type="text" readonly value="https://revantram.github.io/hajiri-app/" style="color:var(--blue);font-weight:600;" />
+        <button class="btn btn-secondary" onclick="shareApp()">Copy / Share App Link</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <button class="nav-btn active" onclick="switchTab('home', this)"><span class="nav-icon">🏠</span>Home</button>
+    <button class="nav-btn" onclick="switchTab('history', this)"><span class="nav-icon">📅</span>History</button>
+    <button class="nav-btn" onclick="switchTab('expenses', this)"><span class="nav-icon">💸</span>Expenses</button>
+    <button class="nav-btn" onclick="switchTab('settings', this)"><span class="nav-icon">⚙️</span>Settings</button>
+  </nav>
 
   <script>
-    function copyAppLink() {
+    const STORAGE_KEY = "hajiri_web_data_v1";
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") || {
+      wage: 500,
+      otRate: 75,
+      attendance: {},
+      expenses: []
+    };
+    let currentStatus = "P";
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 2000);
+    }
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(el => el.classList.remove("active"));
+      document.getElementById("tab-" + name).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    function setStatus(s) {
+      currentStatus = s;
+      ["P", "HD", "A"].forEach(k => {
+        const b = document.getElementById("btn" + k);
+        b.className = "status-btn" + (k === s ? " active-" + k : "");
+      });
+    }
+
+    function loadDateEntry() {
+      const d = document.getElementById("attDate").value;
+      const entry = state.attendance[d] || { status: "P", ot: 0, adv: 0, note: "" };
+      setStatus(entry.status || "P");
+      document.getElementById("otHours").value = entry.ot || "";
+      document.getElementById("advAmount").value = entry.adv || "";
+      document.getElementById("workSite").value = entry.note || "";
+    }
+
+    function saveAttendance() {
+      const d = document.getElementById("attDate").value;
+      if (!d) return;
+      state.attendance[d] = {
+        status: currentStatus,
+        ot: parseFloat(document.getElementById("otHours").value) || 0,
+        adv: parseFloat(document.getElementById("advAmount").value) || 0,
+        note: document.getElementById("workSite").value.trim()
+      };
+      persist();
+      renderAll();
+      showToast("Attendance saved!");
+    }
+
+    function addExpense() {
+      const title = document.getElementById("expTitle").value.trim();
+      const amount = parseFloat(document.getElementById("expAmount").value) || 0;
+      if (!title || amount <= 0) return;
+      state.expenses.unshift({
+        id: Date.now(),
+        title,
+        amount,
+        date: new Date().toISOString().slice(0, 10)
+      });
+      document.getElementById("expTitle").value = "";
+      document.getElementById("expAmount").value = "";
+      persist();
+      renderAll();
+      showToast("Expense added!");
+    }
+
+    function saveSettings() {
+      state.wage = parseFloat(document.getElementById("dailyWage").value) || 500;
+      state.otRate = parseFloat(document.getElementById("otRate").value) || 75;
+      persist();
+      renderAll();
+      showToast("Settings saved!");
+    }
+
+    function shareApp() {
       const url = "https://revantram.github.io/hajiri-app/";
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(() => {
-          document.getElementById("toast").textContent = "Link copied to clipboard!";
-        });
-      } else {
-        document.getElementById("toast").textContent = url;
+      if (navigator.share) {
+        navigator.share({ title: "Hajiri App", text: "Open Hajiri Attendance & Expense Tracker:", url });
+      } else if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(() => showToast("Link copied!"));
       }
     }
+
+    function renderAll() {
+      const month = document.getElementById("filterMonth").value || new Date().toISOString().slice(0, 7);
+      let p = 0, hd = 0, ot = 0, adv = 0;
+      const entries = Object.entries(state.attendance)
+        .filter(([d]) => d.startsWith(month))
+        .sort((a, b) => b[0].localeCompare(a[0]));
+
+      entries.forEach(([, e]) => {
+        if (e.status === "P") p++;
+        if (e.status === "HD") hd++;
+        ot += e.ot || 0;
+        adv += e.adv || 0;
+      });
+
+      const earned = (p * state.wage) + (hd * (state.wage / 2)) + (ot * state.otRate);
+      const net = earned - adv;
+
+      document.getElementById("sumPresent").textContent = `${p} P / ${hd} HD`;
+      document.getElementById("sumOt").textContent = `${ot} hrs`;
+      document.getElementById("sumAdvance").textContent = `₹${adv}`;
+      document.getElementById("sumNet").textContent = `₹${net}`;
+
+      const hList = document.getElementById("historyList");
+      hList.innerHTML = entries.length ? entries.map(([d, e]) => `
+        <div class="list-item">
+          <div>
+            <strong>${d}</strong>
+            <div style="font-size:11px;color:var(--muted);">${e.note || "No note"} ${e.ot ? "• OT: " + e.ot + "h" : ""} ${e.adv ? "• Adv: ₹" + e.adv : ""}</div>
+          </div>
+          <span class="pill pill-${e.status}">${e.status}</span>
+        </div>
+      `).join("") : `<div style="color:var(--muted);font-size:13px;">No records for ${month}.</div>`;
+
+      const expTotal = state.expenses.reduce((s, x) => s + x.amount, 0);
+      document.getElementById("expTotal").textContent = `₹${expTotal}`;
+      document.getElementById("expenseList").innerHTML = state.expenses.length ? state.expenses.map(x => `
+        <div class="list-item">
+          <div><strong>${x.title}</strong><div style="font-size:11px;color:var(--muted);">${x.date}</div></div>
+          <strong style="color:var(--red);">₹${x.amount}</strong>
+        </div>
+      `).join("") : `<div style="color:var(--muted);font-size:13px;">No expenses yet.</div>`;
+
+      document.getElementById("dailyWage").value = state.wage;
+      document.getElementById("otRate").value = state.otRate;
+    }
+
+    (function init() {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById("attDate").value = today;
+      document.getElementById("filterMonth").value = today.slice(0, 7);
+      loadDateEntry();
+      renderAll();
+    })();
   </script>
 </body>
 </html>
