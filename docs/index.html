@@ -268,6 +268,16 @@
           <div class="stat-box"><div class="stat-label">हाथ में आएगा</div><div class="stat-val blue" id="sumNet">₹0</div></div>
         </div>
       </div>
+
+      <div class="card">
+        <div class="card-title">💳 एडवांस / उधार <span id="homeAdvTotal" class="red">₹0</span></div>
+        <div id="homeAdvList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">हालिया हाजिरी</div>
+        <div id="recentAttList"></div>
+      </div>
     </div>
 
     <!-- EXPENSES TAB -->
@@ -598,6 +608,31 @@
       document.getElementById("repOT").textContent = `${ot} घंटे`;
       document.getElementById("repAdv").textContent = `-₹${adv}`;
       document.getElementById("repNet").textContent = `₹${net}`;
+
+      const monthAdvs = data.advances.filter(x => (x.date || "").startsWith(viewMonth));
+      document.getElementById("homeAdvTotal").textContent = `₹${adv}`;
+      document.getElementById("homeAdvList").innerHTML = monthAdvs.length ? monthAdvs.map(a => `
+        <div class="list-item">
+          <div><strong>${a.note || "एडवांस"}</strong><div style="font-size:11px;color:var(--muted);">${a.date || ""}</div></div>
+          <strong class="red">-₹${a.amount || 0}</strong>
+        </div>
+      `).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई एडवांस नहीं है।</div>`;
+
+      const recentAtt = Object.entries(data.attendance)
+        .filter(([d]) => d.startsWith(viewMonth))
+        .sort((a, b) => b[0].localeCompare(a[0]))
+        .slice(0, 10);
+      document.getElementById("recentAttList").innerHTML = recentAtt.length ? recentAtt.map(([d, e]) => {
+        const st = normStatus(e.status);
+        const lbl = st === "present" ? "हाजिर" : st === "absent" ? "गैरहाजिर" : "आधा दिन";
+        const cls = st === "present" ? "green" : st === "absent" ? "red" : "amber";
+        return `
+          <div class="list-item" onclick="window.selectDate('${d}')">
+            <div><strong>${d}</strong><div style="font-size:11px;color:var(--muted);">${e.siteName || e.note || ""}</div></div>
+            <strong class="${cls}">${lbl}</strong>
+          </div>
+        `;
+      }).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई हाजिरी नहीं है।</div>`;
 
       const getDocMonth = (x) => {
         const d = x.date || x.dateKey || x.expenseDate || "";
