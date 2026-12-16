@@ -390,7 +390,7 @@
     let selectedDate = new Date().toISOString().slice(0, 10);
     let viewMonth = selectedDate.slice(0, 7);
     let unsubs = [];
-    const data = { wage: 600, otRate: 50, attendance: {}, overtime: {}, advances: [], expenses: [], transactions: [] };
+    const data = { wage: 600, otRate: 50, prevBal: 0, attendance: {}, overtime: {}, advances: [], expenses: [], transactions: [] };
 
     function normStatus(s) {
       if (!s) return "";
@@ -589,12 +589,22 @@
       Object.entries(data.overtime).forEach(([d, e]) => {
         if (d.startsWith(viewMonth)) ot += (e.hours || 0);
       });
-      data.advances.forEach(x => {
-        if ((x.date || "").startsWith(viewMonth)) adv += (x.amount || 0);
+      const getDocMonth = (x) => {
+        const d = x.dateKey || x.date || x.expenseDate || "";
+        if (typeof d === "string" && d.length >= 7) return d.slice(0, 7);
+        const ts = x.timestamp || x.createdAt;
+        if (typeof ts === "number") return new Date(ts).toISOString().slice(0, 7);
+        return "";
+      };
+
+      const monthAdvs = data.advances.filter(x => {
+        const m = getDocMonth(x);
+        return !m || m === viewMonth;
       });
+      monthAdvs.forEach(x => { adv += (x.amount || 0); });
 
       const earned = (p * data.wage) + (hd * (data.wage / 2)) + (ot * data.otRate);
-      const net = earned - adv;
+      const net = earned - adv + (data.prevBal || 0);
 
       document.getElementById("sumPresent").textContent = p;
       document.getElementById("sumAbsent").textContent = a;
@@ -609,14 +619,16 @@
       document.getElementById("repAdv").textContent = `-₹${adv}`;
       document.getElementById("repNet").textContent = `₹${net}`;
 
-      const monthAdvs = data.advances.filter(x => (x.date || "").startsWith(viewMonth));
       document.getElementById("homeAdvTotal").textContent = `₹${adv}`;
-      document.getElementById("homeAdvList").innerHTML = monthAdvs.length ? monthAdvs.map(a => `
+      document.getElementById("homeAdvList").innerHTML = monthAdvs.length ? monthAdvs.map(a => {
+        const dStr = a.dateKey || a.date || "";
+        return `
         <div class="list-item">
-          <div><strong>${a.note || "एडवांस"}</strong><div style="font-size:11px;color:var(--muted);">${a.date || ""}</div></div>
+          <div><strong>${a.note || a.title || "एडवांस"}</strong><div style="font-size:11px;color:var(--muted);">${dStr}</div></div>
           <strong class="red">-₹${a.amount || 0}</strong>
         </div>
-      `).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई एडवांस नहीं है।</div>`;
+      `;
+      }).join("") : `<div style="color:var(--muted);font-size:13px;">इस महीने कोई एडवांस नहीं है।</div>`;
 
       const recentAtt = Object.entries(data.attendance)
         .filter(([d]) => d.startsWith(viewMonth))
@@ -707,6 +719,7 @@
           const s = d.data();
           if (s.dailyWage) data.wage = s.dailyWage;
           if (s.otRate) data.otRate = s.otRate;
+          if (typeof s.previousBalance === "number") data.prevBal = s.previousBalance;
         });
         window.renderAll();
       }));
