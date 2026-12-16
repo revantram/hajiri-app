@@ -301,7 +301,7 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import { getFirestore, collection, doc, setDoc, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
     const firebaseConfig = {
@@ -331,11 +331,16 @@
 
     window.loginGoogle = async () => {
       try {
-        await signInWithPopup(auth, new GoogleAuthProvider());
+        document.getElementById("syncStatus").textContent = "Opening Google Sign-In...";
+        await signInWithRedirect(auth, new GoogleAuthProvider());
       } catch (e) {
         alert("Sign-in error: " + e.message);
       }
     };
+
+    getRedirectResult(auth).catch(e => {
+      if (e && e.message) alert("Sign-in error: " + e.message);
+    });
 
     window.logoutGoogle = () => signOut(auth);
 
