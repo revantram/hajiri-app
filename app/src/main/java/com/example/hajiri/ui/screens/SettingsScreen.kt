@@ -54,7 +54,11 @@ import com.example.hajiri.ui.theme.StatusGreenBg
 import com.example.hajiri.ui.theme.StatusRed
 import com.example.hajiri.ui.theme.StatusRedBg
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.Lifecycle
@@ -836,6 +840,106 @@ fun SettingsScreen(
             }
         }
 
+
+        // Share App Link (iOS & Android)
+        val clipboardManager = LocalClipboardManager.current
+        val appShareUrl = "https://revantram.github.io/hajiri-app/"
+
+        GlassCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(StatusGreenBg, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = "🔗", fontSize = 20.sp)
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "Share App Link",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Share Hajiri with iOS & Android users",
+                            fontSize = 12.sp,
+                            color = palette.textMuted
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.surface.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Text(
+                        text = appShareUrl,
+                        fontSize = 13.sp,
+                        color = palette.accent,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassOutlinedButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(appShareUrl))
+                            Toast.makeText(context, "App link copied!", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Copy Link",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.textPrimary
+                        )
+                    }
+
+                    LiquidGlassButton(
+                        onClick = {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Hajiri App")
+                                putExtra(
+                                    Intent.EXTRA_TEXT,
+                                    "Check out Hajiri — Daily Attendance, Overtime & Expense Tracker!\n\nOpen on iOS or Android:\n$appShareUrl"
+                                )
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share Hajiri App"))
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Share",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(124.dp))
     }

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hajiri — Daily Attendance & Expense Tracker</title>
+  <meta name="description" content="Hajiri (हाज़िरी) — Track daily attendance, overtime, advances, work sites, and expenses effortlessly." />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: rgba(255, 255, 255, 0.06);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --secondary: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+    }
+    .container {
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 32px 24px;
+      backdrop-filter: blur(16px);
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+    .features {
+      text-align: left;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 24px;
+      font-size: 14px;
+      line-height: 1.7;
+      color: #cbd5e1;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+      border: none;
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary {
+      background: var(--accent);
+      color: #052e16;
+      margin-bottom: 12px;
+    }
+    .btn-primary:hover { background: var(--accent-hover); color: #ffffff; }
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { background: rgba(255, 255, 255, 0.14); }
+    .ios-note {
+      margin-top: 20px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      color: #bae6fd;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .toast {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--accent);
+      min-height: 18px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <span class="badge">Hajiri App</span>
+    <h1>Hajiri (हाज़िरी)</h1>
+    <p class="subtitle">Daily Attendance, Overtime, Advances &amp; Expense Tracker</p>
+
+    <div class="features">
+      <div>✓ Mark Present, Absent, Half-Day &amp; Overtime</div>
+      <div>✓ Track Advances, Payments &amp; Work Sites</div>
+      <div>✓ Export Salary Slips &amp; Expense Reports (PDF)</div>
+      <div>✓ Cloud Sync with Google Sign-In</div>
+    </div>
+
+    <a class="btn btn-primary" href="https://github.com/revantram/hajiri-app/releases/latest" target="_blank" rel="noopener">
+      Download Android APK
+    </a>
+
+    <button class="btn btn-secondary" onclick="copyAppLink()">
+      Copy Shareable Link
+    </button>
+
+    <div class="ios-note">
+      <strong>Using iOS?</strong> Native iOS build is not on the App Store yet. Bookmark this page or check the GitHub Releases link above for updates.
+    </div>
+
+    <div id="toast" class="toast"></div>
+  </main>
+
+  <script>
+    function copyAppLink() {
+      const url = "https://revantram.github.io/hajiri-app/";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+          document.getElementById("toast").textContent = "Link copied to clipboard!";
+        });
+      } else {
+        document.getElementById("toast").textContent = url;
+      }
+    }
+  </script>
+</body>
+</html>
