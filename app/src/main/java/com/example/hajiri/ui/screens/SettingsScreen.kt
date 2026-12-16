@@ -883,8 +883,8 @@ fun SettingsScreen(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = palette.surface.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, palette.border)
+                    color = palette.segmentedTrackBg,
+                    border = BorderStroke(1.dp, palette.divider)
                 ) {
                     Text(
                         text = appShareUrl,
@@ -928,6 +928,7 @@ fun SettingsScreen(
                             }
                             context.startActivity(Intent.createChooser(shareIntent, "Share Hajiri App"))
                         },
+                        containerColor = palette.accent,
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
