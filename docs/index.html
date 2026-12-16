@@ -372,6 +372,10 @@
   </nav>
 
   <script type="module">
+    window.addEventListener("error", (e) => {
+      const el = document.getElementById("syncStatus");
+      if (el) el.textContent = "Error: " + (e.message || "Script failed");
+    });
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
     import { getFirestore, collection, doc, setDoc, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
