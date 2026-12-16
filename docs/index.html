@@ -371,6 +371,11 @@
     <button class="nav-btn" onclick="window.switchTab('settings', this)"><span class="nav-icon">⚙️</span>सेटिंग्स</button>
   </nav>
 
+  <script>
+    window.loginGoogle = function () {
+      document.getElementById("syncStatus").textContent = "Firebase लोड हो रहा है, 2 सेकंड रुकें...";
+    };
+  </script>
   <script type="module">
     window.addEventListener("error", (e) => {
       const el = document.getElementById("syncStatus");
