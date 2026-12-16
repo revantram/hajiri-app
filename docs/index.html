@@ -2,47 +2,50 @@
 <html lang="hi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="हाजिरी" />
-  <meta name="theme-color" content="#0b1120" />
-  <title>हाजिरी (Hajiri) — Web App</title>
+  <meta name="theme-color" content="#000000" />
+  <title>हाजिरी (Hajiri)</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%2322c55e'/><text x='90' y='118' font-size='96' text-anchor='middle' fill='%23000000' font-family='sans-serif' font-weight='bold'>ह</text></svg>" />
   <style>
     :root {
-      --bg: #eef2ff;
-      --surface: rgba(255, 255, 255, 0.85);
-      --card: rgba(255, 255, 255, 0.78);
-      --border: rgba(99, 102, 241, 0.16);
-      --text: #0f172a;
-      --muted: #64748b;
-      --green: #16a34a;
-      --green-bg: rgba(22, 163, 74, 0.14);
-      --red: #dc2626;
-      --red-bg: rgba(220, 38, 38, 0.12);
-      --amber: #d97706;
-      --amber-bg: rgba(217, 119, 6, 0.14);
-      --blue: #4f46e5;
-      --purple: #7c3aed;
+      --bg: #000000;
+      --surface: rgba(28, 28, 30, 0.78);
+      --card: rgba(28, 28, 30, 0.68);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #ffffff;
+      --muted: #a1a1aa;
+      --green: #30d158;
+      --green-bg: rgba(48, 209, 88, 0.18);
+      --red: #ff453a;
+      --red-bg: rgba(255, 69, 58, 0.18);
+      --amber: #ff9f0a;
+      --amber-bg: rgba(255, 159, 10, 0.18);
+      --blue: #0a84ff;
+      --purple: #bf5af2;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: linear-gradient(160deg, #e0e7ff 0%, #f5f3ff 50%, #ecfeff 100%);
+    html, body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background: #000000;
       color: var(--text);
       min-height: 100vh;
-      padding-bottom: 84px;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: calc(86px + env(safe-area-inset-bottom));
     }
     .header {
-      padding: 14px 16px 10px;
+      padding: calc(14px + env(safe-area-inset-top)) 16px 12px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       position: sticky;
       top: 0;
-      background: rgba(255, 255, 255, 0.82);
-      backdrop-filter: blur(14px);
+      background: rgba(12, 12, 14, 0.78);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
       z-index: 10;
       border-bottom: 1px solid var(--border);
     }
@@ -102,12 +105,12 @@
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; margin-top: 10px; }
     input, select {
       width: 100%;
-      padding: 10px 12px;
+      padding: 11px 12px;
       border-radius: 12px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(44, 44, 46, 0.72);
       color: var(--text);
-      font-size: 14px;
+      font-size: 16px;
       outline: none;
     }
     .status-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
@@ -156,8 +159,9 @@
       bottom: 0;
       left: 0;
       right: 0;
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(16px);
+      background: rgba(18, 18, 20, 0.82);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      backdrop-filter: saturate(180%) blur(20px);
       border-top: 1px solid var(--border);
       display: flex;
       justify-content: space-around;
@@ -743,6 +747,9 @@
         document.getElementById("syncStatus").textContent = "साइन इन करें";
       }
     });
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
   </script>
 </body>
 </html>

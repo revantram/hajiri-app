@@ -1,17 +1,25 @@
 {
-  "name": "Hajiri — Attendance & Expense Tracker",
-  "short_name": "Hajiri",
-  "description": "Daily Attendance, Overtime, Advances & Expense Tracker",
+  "name": "हाजिरी (Hajiri)",
+  "short_name": "हाजिरी",
+  "description": "Construction site labor attendance, advance ledger & expense tracker",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0b1120",
-  "theme_color": "#0b1120",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "orientation": "portrait",
   "icons": [
     {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%2322c55e'/><text x='50' y='66' font-size='54' text-anchor='middle' fill='%23052e16' font-family='sans-serif' font-weight='bold'>ह</text></svg>",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%2322c55e'/><text x='90' y='118' font-size='96' text-anchor='middle' fill='%23000000' font-family='sans-serif' font-weight='bold'>ह</text></svg>",
+      "sizes": "180x180",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='112' fill='%2322c55e'/><text x='256' y='336' font-size='270' text-anchor='middle' fill='%23000000' font-family='sans-serif' font-weight='bold'>ह</text></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
