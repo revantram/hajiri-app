@@ -69,7 +69,9 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.hajiri.ui.theme.OtOrange
 import com.example.hajiri.ui.theme.StatusGreenBg
 import com.example.hajiri.util.AppReleaseInfo
@@ -1719,14 +1721,25 @@ fun AppUpdateDialog(
 @Composable
 fun PreviousBalanceDialog(
     months: List<PreviousMonthBalanceItem>,
+    sites: List<WorkSite>,
+    initialShowAddForm: Boolean = false,
     onToggleSettled: (monthKey: String, isSettled: Boolean) -> Unit,
     onPartialPayment: (monthKey: String, paidAmount: Double) -> Unit,
+    onSaveSitePending: (monthKey: String, siteId: String, pendingAmount: Double) -> Unit,
+    onToggleSiteSettled: (monthKey: String, siteId: String, isSettled: Boolean) -> Unit,
+    onSitePartialPayment: (monthKey: String, siteId: String, paidAmount: Double) -> Unit,
     onDismiss: () -> Unit
 ) {
     val palette = LocalHajiriPalette.current
     val totalPendingSum = months.sumOf { it.remainingAmount }
-    var editingMonthKey by remember { mutableStateOf<String?>(null) }
+    var editingTargetKey by remember { mutableStateOf<String?>(null) }
     var partialInputText by remember { mutableStateOf("") }
+
+    var showAddForm by remember(initialShowAddForm) { mutableStateOf(initialShowAddForm) }
+    val defaultMonthKey = months.firstOrNull()?.monthKey ?: ""
+    var addMonthKey by remember(defaultMonthKey) { mutableStateOf(defaultMonthKey) }
+    var addSiteId by remember(sites) { mutableStateOf(sites.firstOrNull()?.id ?: "default") }
+    var addPendingText by remember { mutableStateOf("") }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1742,7 +1755,7 @@ fun PreviousBalanceDialog(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "पिछले सभी महीनों का बचा बकाया इस महीने की सैलरी में जुड़ता है। यदि आंशिक या पूरा पैसा मिला हो तो यहाँ दर्ज करें।",
+                    text = "पिछले सभी महीनों का बचा बकाया इस महीने की सैलरी में जुड़ता है। अब आप यह भी जोड़ सकते हैं कि किस साइट पर कितना पैसा बाकी है।",
                     fontSize = 11.sp,
                     color = palette.textSecondary
                 )
@@ -1780,12 +1793,186 @@ fun PreviousBalanceDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Expandable "Add Previous Pending by Site" Panel
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (showAddForm) palette.accent.copy(alpha = 0.16f) else palette.accent.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, palette.accent.copy(alpha = if (showAddForm) 0.55f else 0.30f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clickable { showAddForm = !showAddForm }
+                        .testTag("toggle_add_prev_site_pending_btn")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (showAddForm) "➖ साइट बाकी फॉर्म बंद करें" else "➕ किस साइट पर बाकी है? (नया बाकी जोड़ें)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent
+                        )
+                        Text(
+                            text = if (showAddForm) "▲" else "▼",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent
+                        )
+                    }
+                }
+
+                if (showAddForm && months.isNotEmpty() && sites.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = palette.glassCard,
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("prev_due_add_form_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "📅 किस महीने का बाकी है?",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                months.forEach { m ->
+                                    val selected = addMonthKey == m.monthKey
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) palette.accent.copy(alpha = 0.18f) else palette.segmentedTrackBg,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) palette.accent else palette.glassBorderMid
+                                        ),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { addMonthKey = m.monthKey }
+                                            .testTag("prev_due_month_chip_${m.monthKey}")
+                                    ) {
+                                        Text(
+                                            text = m.monthTitle,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (selected) palette.accent else palette.textSecondary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "🏗️ किस साइट पर पैसा बाकी है?",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textSecondary
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                sites.forEachIndexed { idx, site ->
+                                    val sColor = siteColorForIndex(idx)
+                                    val selected = addSiteId == site.id
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) sColor.copy(alpha = 0.18f) else palette.segmentedTrackBg,
+                                        border = BorderStroke(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) sColor else palette.glassBorderMid
+                                        ),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clickable { addSiteId = site.id }
+                                            .testTag("prev_due_site_chip_${site.id}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(7.dp)
+                                                    .background(sColor, CircleShape)
+                                            )
+                                            Text(
+                                                text = site.name,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) sColor else palette.textSecondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = addPendingText,
+                                    onValueChange = { addPendingText = it.filter { ch -> ch.isDigit() } },
+                                    label = { Text("बाकी राशि (₹)", fontSize = 11.sp) },
+                                    placeholder = { Text("जैसे: 2500", fontSize = 12.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = outlinedFieldColors(),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("prev_due_amount_input")
+                                )
+                                LiquidGlassButton(
+                                    onClick = {
+                                        val amt = addPendingText.toDoubleOrNull() ?: 0.0
+                                        if (amt > 0.0 && addMonthKey.isNotBlank()) {
+                                            onSaveSitePending(addMonthKey, addSiteId, amt)
+                                            addPendingText = ""
+                                            showAddForm = false
+                                        }
+                                    },
+                                    containerColor = palette.accent,
+                                    secondaryColor = palette.accentSecondary,
+                                    shape = RoundedCornerShape(12.dp),
+                                    minHeight = 48.dp,
+                                    modifier = Modifier.testTag("save_prev_due_site_btn")
+                                ) {
+                                    Text("सेव ✓", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 370.dp)
+                        .heightIn(max = 350.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1838,7 +2025,237 @@ fun PreviousBalanceDialog(
                                     )
                                 }
 
+                                if (item.siteBalances.isNotEmpty()) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(
+                                                palette.segmentedTrackBg.copy(alpha = 0.7f),
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "🏗️ साइट के अनुसार बाकी:",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textSecondary
+                                        )
+                                        item.siteBalances.forEach { sb ->
+                                            val sColor = siteColorForIndex(sb.colorIndex)
+                                            val siteEditKey = "site:${item.monthKey}:${sb.siteId}"
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.weight(1f),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(8.dp)
+                                                                .background(sColor, CircleShape)
+                                                        )
+                                                        Column {
+                                                            Text(
+                                                                text = sb.siteName + if (sb.manualPendingAmount > 0.0) {
+                                                                    " (दर्ज ₹${DateUtils.formatInr(sb.manualPendingAmount)})"
+                                                                } else "",
+                                                                fontSize = 12.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = palette.textPrimary,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis
+                                                            )
+                                                            Text(
+                                                                text = "कुल ₹${DateUtils.formatInr(sb.totalAmount)} • मिला ₹${DateUtils.formatInr(sb.paidAmount)}",
+                                                                fontSize = 10.sp,
+                                                                color = palette.textMuted
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = if (sb.remainingAmount > 0.01) {
+                                                            "बाकी ₹${DateUtils.formatInr(sb.remainingAmount)}"
+                                                        } else {
+                                                            "✅ चुकता"
+                                                        },
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = if (sb.remainingAmount > 0.01) sColor else StatusGreen
+                                                    )
+                                                }
+
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    val sUnpaid = !sb.isSettled && sb.paidAmount <= 0.0
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (sUnpaid) OtOrange.copy(alpha = 0.16f) else palette.glassCard,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (sUnpaid) OtOrange else palette.glassBorderMid
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .clickable {
+                                                                editingTargetKey = null
+                                                                onToggleSiteSettled(item.monthKey, sb.siteId, false)
+                                                            }
+                                                            .testTag("dialog_site_unpaid_${item.monthKey}_${sb.siteId}")
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = if (sUnpaid) "✓ बाकी" else "बाकी",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (sUnpaid) OtOrange else palette.textSecondary
+                                                            )
+                                                        }
+                                                    }
+
+                                                    val sPartial = !sb.isSettled && sb.paidAmount > 0.0
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (sPartial || editingTargetKey == siteEditKey) palette.accent.copy(alpha = 0.16f) else palette.glassCard,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (sPartial || editingTargetKey == siteEditKey) palette.accent else palette.glassBorderMid
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .clickable {
+                                                                if (editingTargetKey == siteEditKey) {
+                                                                    editingTargetKey = null
+                                                                } else {
+                                                                    editingTargetKey = siteEditKey
+                                                                    partialInputText = if (sb.paidAmount > 0.0) sb.paidAmount.toLong().toString() else ""
+                                                                }
+                                                            }
+                                                            .testTag("dialog_site_partial_${item.monthKey}_${sb.siteId}")
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = "💵 आंशिक",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (sPartial || editingTargetKey == siteEditKey) palette.accent else palette.textSecondary
+                                                            )
+                                                        }
+                                                    }
+
+                                                    Surface(
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (sb.isSettled) StatusGreen.copy(alpha = 0.16f) else palette.glassCard,
+                                                        border = BorderStroke(
+                                                            1.dp,
+                                                            if (sb.isSettled) StatusGreen else palette.glassBorderMid
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .minimumInteractiveComponentSize()
+                                                            .clickable {
+                                                                editingTargetKey = null
+                                                                onToggleSiteSettled(item.monthKey, sb.siteId, true)
+                                                            }
+                                                            .testTag("dialog_site_paid_${item.monthKey}_${sb.siteId}")
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            Text(
+                                                                text = if (sb.isSettled) "✓ मिला" else "पूरा मिला",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (sb.isSettled) StatusGreen else palette.textSecondary
+                                                            )
+                                                        }
+                                                    }
+
+                                                    if (sb.manualPendingAmount > 0.0) {
+                                                        Surface(
+                                                            shape = RoundedCornerShape(8.dp),
+                                                            color = StatusRedBg,
+                                                            border = BorderStroke(1.dp, StatusRed.copy(alpha = 0.35f)),
+                                                            modifier = Modifier
+                                                                .minimumInteractiveComponentSize()
+                                                                .clickable {
+                                                                    editingTargetKey = null
+                                                                    onSaveSitePending(item.monthKey, sb.siteId, 0.0)
+                                                                }
+                                                                .testTag("dialog_site_delete_manual_${item.monthKey}_${sb.siteId}")
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                Text("🗑️", fontSize = 11.sp)
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
+                                                if (editingTargetKey == siteEditKey) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(top = 2.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        OutlinedTextField(
+                                                            value = partialInputText,
+                                                            onValueChange = { partialInputText = it.filter { ch -> ch.isDigit() } },
+                                                            label = { Text("${sb.siteName}: कितने ₹ मिले?", fontSize = 10.sp) },
+                                                            placeholder = { Text("जैसे: 1500", fontSize = 12.sp) },
+                                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                                            singleLine = true,
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            colors = outlinedFieldColors(),
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("partial_site_paid_input_${item.monthKey}_${sb.siteId}")
+                                                        )
+                                                        LiquidGlassButton(
+                                                            onClick = {
+                                                                val paidVal = partialInputText.toDoubleOrNull() ?: 0.0
+                                                                onSitePartialPayment(item.monthKey, sb.siteId, paidVal)
+                                                                editingTargetKey = null
+                                                            },
+                                                            containerColor = palette.accent,
+                                                            secondaryColor = palette.accentSecondary,
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            minHeight = 48.dp,
+                                                            modifier = Modifier.testTag("partial_site_paid_save_${item.monthKey}_${sb.siteId}")
+                                                        ) {
+                                                            Text("सेव ✓", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
                                 if (item.earnedAmount > 0.0) {
+                                    val monthEditKey = "month:${item.monthKey}"
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1854,7 +2271,7 @@ fun PreviousBalanceDialog(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clickable {
-                                                    editingMonthKey = null
+                                                    editingTargetKey = null
                                                     onToggleSettled(item.monthKey, false)
                                                 }
                                                 .testTag("dialog_unpaid_${item.monthKey}")
@@ -1875,18 +2292,18 @@ fun PreviousBalanceDialog(
                                         val partialActive = !item.isReceived && item.paidAmount > 0.0
                                         Surface(
                                             shape = RoundedCornerShape(10.dp),
-                                            color = if (partialActive || editingMonthKey == item.monthKey) palette.accent.copy(alpha = 0.16f) else palette.segmentedTrackBg,
+                                            color = if (partialActive || editingTargetKey == monthEditKey) palette.accent.copy(alpha = 0.16f) else palette.segmentedTrackBg,
                                             border = BorderStroke(
-                                                width = if (partialActive || editingMonthKey == item.monthKey) 1.5.dp else 1.dp,
-                                                color = if (partialActive || editingMonthKey == item.monthKey) palette.accent else palette.glassBorderMid
+                                                width = if (partialActive || editingTargetKey == monthEditKey) 1.5.dp else 1.dp,
+                                                color = if (partialActive || editingTargetKey == monthEditKey) palette.accent else palette.glassBorderMid
                                             ),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clickable {
-                                                    if (editingMonthKey == item.monthKey) {
-                                                        editingMonthKey = null
+                                                    if (editingTargetKey == monthEditKey) {
+                                                        editingTargetKey = null
                                                     } else {
-                                                        editingMonthKey = item.monthKey
+                                                        editingTargetKey = monthEditKey
                                                         partialInputText = if (item.paidAmount > 0.0) item.paidAmount.toLong().toString() else ""
                                                     }
                                                 }
@@ -1900,7 +2317,7 @@ fun PreviousBalanceDialog(
                                                     text = "💵 आंशिक",
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (partialActive || editingMonthKey == item.monthKey) palette.accent else palette.textSecondary
+                                                    color = if (partialActive || editingTargetKey == monthEditKey) palette.accent else palette.textSecondary
                                                 )
                                             }
                                         }
@@ -1916,7 +2333,7 @@ fun PreviousBalanceDialog(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clickable {
-                                                    editingMonthKey = null
+                                                    editingTargetKey = null
                                                     onToggleSettled(item.monthKey, true)
                                                 }
                                                 .testTag("dialog_paid_${item.monthKey}")
@@ -1935,7 +2352,7 @@ fun PreviousBalanceDialog(
                                         }
                                     }
 
-                                    if (editingMonthKey == item.monthKey) {
+                                    if (editingTargetKey == monthEditKey) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1960,12 +2377,12 @@ fun PreviousBalanceDialog(
                                                 onClick = {
                                                     val paidVal = partialInputText.toDoubleOrNull() ?: 0.0
                                                     onPartialPayment(item.monthKey, paidVal)
-                                                    editingMonthKey = null
+                                                    editingTargetKey = null
                                                 },
                                                 containerColor = palette.accent,
                                                 secondaryColor = palette.accentSecondary,
                                                 shape = RoundedCornerShape(12.dp),
-                                                minHeight = 44.dp,
+                                                minHeight = 48.dp,
                                                 modifier = Modifier.testTag("partial_paid_save_${item.monthKey}")
                                             ) {
                                                 Text("सेव ✓", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
@@ -1995,7 +2412,7 @@ fun PreviousBalanceDialog(
                         containerColor = palette.accent,
                         secondaryColor = palette.accentSecondary,
                         shape = RoundedCornerShape(14.dp),
-                        minHeight = 44.dp,
+                        minHeight = 48.dp,
                         modifier = Modifier.testTag("close_prev_balance_dialog_btn")
                     ) {
                         Text("ठीक है", color = Color.White, fontWeight = FontWeight.ExtraBold)

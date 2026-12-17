@@ -319,18 +319,59 @@ fun ReportsScreen(
                 }
                 BreakdownRow("💳 एडवांस", "-₹${DateUtils.formatInr(stats.totalAdvance)}", palette.expenseRed)
 
-                if (stats.previousMonthRawBalance > 0.0 && stats.previousMonthKey.isNotBlank()) {
-                    val prevValueText = if (stats.isPreviousMonthReceived) {
+                if ((stats.carryForwardAdded > 0.0 || stats.previousMonthRawBalance > 0.0) && stats.previousMonthKey.isNotBlank()) {
+                    val prevValueText = if (stats.carryForwardAdded <= 0.0 && stats.isPreviousMonthReceived) {
                         "₹0 (ले लिया गया)"
                     } else {
-                        "+₹${DateUtils.formatInr(stats.carryForwardAdded)}"
+                        "+₹${DateUtils.formatInr(maxOf(stats.carryForwardAdded, stats.previousMonthRawBalance))}"
                     }
-                    val prevValueColor = if (stats.isPreviousMonthReceived) palette.textMuted else palette.otAmber
+                    val prevValueColor = if (stats.carryForwardAdded <= 0.0 && stats.isPreviousMonthReceived) palette.textMuted else palette.otAmber
                     BreakdownRow(
                         label = "💼 पिछला बाकी (${stats.previousMonthTitle})",
                         value = prevValueText,
                         valueColor = prevValueColor
                     )
+
+                    if (stats.previousPendingSiteBalances.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 8.dp, top = 2.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            stats.previousPendingSiteBalances.forEach { psb ->
+                                val sColor = siteColorForIndex(psb.colorIndex)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .background(sColor, CircleShape)
+                                        )
+                                        Text(
+                                            text = psb.siteName,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = palette.textSecondary
+                                        )
+                                    }
+                                    Text(
+                                        text = "₹${DateUtils.formatInr(psb.remainingAmount)} बाकी",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = sColor
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier
@@ -360,7 +401,7 @@ fun ReportsScreen(
                                 text = if (stats.isPreviousMonthReceived) {
                                     "✓ ले लिया गया (क्लिक कर सैलरी में जोड़ें)"
                                 } else {
-                                    "💼 ₹${DateUtils.formatInr(stats.previousMonthRawBalance)} बाकी जुड़ा है (ले लिया हो तो क्लिक करें)"
+                                    "💼 ₹${DateUtils.formatInr(maxOf(stats.carryForwardAdded, stats.previousMonthRawBalance))} बाकी जुड़ा है (ले लिया हो तो क्लिक करें)"
                                 },
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,

@@ -858,10 +858,13 @@ class HajiriRepository(
                     ?: mutableMapOf()
 
                 if (cleanMonth.isNotBlank()) {
+                    // Clear stale per-site settlement overrides for this month when setting whole month
+                    existingList.removeAll { it == cleanMonth || it.startsWith("$cleanMonth@") }
+                    val sitePayKeysToRemove = existingPayments.keys.filter { it.startsWith("$cleanMonth@") }
+                    sitePayKeysToRemove.forEach { existingPayments.remove(it) }
+
                     if (isSettled) {
                         existingList.add(cleanMonth)
-                    } else {
-                        existingList.remove(cleanMonth)
                     }
 
                     if (paidAmount == null) {
@@ -872,6 +875,178 @@ class HajiriRepository(
                         existingPayments[cleanMonth] = paidAmount.coerceIn(0.0, 100000000.0)
                     }
                 }
+                val trimmedPayments = existingPayments.entries
+                    .sortedBy { it.key }
+                    .takeLast(120)
+                    .associate { it.key to it.value }
+
+                docRef.update(
+                    mapOf(
+                        "settledMonths" to existingList.sorted().takeLast(120),
+                        "monthPayments" to trimmedPayments,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            throw e
+        }
+    }
+
+    suspend fun setPreviousMonthSitePending(
+        monthKey: String,
+        siteId: String,
+        pendingAmount: Double
+    ) {
+        val uid = requireUserId()
+        val docRef = userDoc(uid).collection("settings").document(SETTINGS_DOC_ID)
+        val cleanMonth = monthKey.trim().take(7)
+        val cleanSite = siteId.trim().ifBlank { "default" }.take(64)
+        if (cleanMonth.isBlank()) return
+        val dueKey = "due@$cleanMonth@$cleanSite"
+        val sitePayKey = "$cleanMonth@$cleanSite"
+        try {
+            val snap = docRef.get().await()
+            if (!snap.exists()) {
+                val initialMap = if (pendingAmount > 0.0) {
+                    mapOf(dueKey to pendingAmount.coerceIn(0.0, 100000000.0))
+                } else emptyMap()
+                docRef.set(
+                    mapOf(
+                        "salary" to 0.0,
+                        "dailyWage" to 0.0,
+                        "wageMode" to WageMode.MONTHLY.id,
+                        "otRate" to 50.0,
+                        "workDays" to 26,
+                        "themeStyle" to AppThemeStyle.LIQUID_LIGHT.id,
+                        "settledMonths" to emptyList<String>(),
+                        "monthPayments" to initialMap,
+                        "activeSiteId" to "default",
+                        "sites" to emptyList<Map<String, Any>>(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val existingList = (snap.get("settledMonths") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.toMutableSet()
+                    ?: mutableSetOf()
+                val existingPayments = (snap.get("monthPayments") as? Map<*, *>)
+                    ?.entries
+                    ?.mapNotNull { (k, v) ->
+                        val key = k as? String
+                        val num = (v as? Number)?.toDouble()
+                        if (key != null && num != null) key to num else null
+                    }
+                    ?.toMap()
+                    ?.toMutableMap()
+                    ?: mutableMapOf()
+
+                if (pendingAmount > 0.0) {
+                    existingPayments[dueKey] = pendingAmount.coerceIn(0.0, 100000000.0)
+                    existingList.remove(cleanMonth)
+                    existingList.remove(sitePayKey)
+                    existingPayments.remove(sitePayKey)
+                } else {
+                    existingPayments.remove(dueKey)
+                    existingList.remove(sitePayKey)
+                    existingPayments.remove(sitePayKey)
+                }
+
+                val trimmedPayments = existingPayments.entries
+                    .sortedBy { it.key }
+                    .takeLast(120)
+                    .associate { it.key to it.value }
+
+                docRef.update(
+                    mapOf(
+                        "settledMonths" to existingList.sorted().takeLast(120),
+                        "monthPayments" to trimmedPayments,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            throw e
+        }
+    }
+
+    suspend fun setPreviousMonthSitePayment(
+        monthKey: String,
+        siteId: String,
+        paidAmount: Double?,
+        isSettled: Boolean
+    ) {
+        val uid = requireUserId()
+        val docRef = userDoc(uid).collection("settings").document(SETTINGS_DOC_ID)
+        val cleanMonth = monthKey.trim().take(7)
+        val cleanSite = siteId.trim().ifBlank { "default" }.take(64)
+        if (cleanMonth.isBlank()) return
+        val sitePayKey = "$cleanMonth@$cleanSite"
+        try {
+            val snap = docRef.get().await()
+            if (!snap.exists()) {
+                val initialList = if (isSettled) listOf(sitePayKey) else emptyList()
+                val initialMap = if (paidAmount != null && paidAmount > 0.0) {
+                    mapOf(sitePayKey to paidAmount.coerceIn(0.0, 100000000.0))
+                } else emptyMap()
+                docRef.set(
+                    mapOf(
+                        "salary" to 0.0,
+                        "dailyWage" to 0.0,
+                        "wageMode" to WageMode.MONTHLY.id,
+                        "otRate" to 50.0,
+                        "workDays" to 26,
+                        "themeStyle" to AppThemeStyle.LIQUID_LIGHT.id,
+                        "settledMonths" to initialList,
+                        "monthPayments" to initialMap,
+                        "activeSiteId" to "default",
+                        "sites" to emptyList<Map<String, Any>>(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val existingList = (snap.get("settledMonths") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?.toMutableSet()
+                    ?: mutableSetOf()
+                val existingPayments = (snap.get("monthPayments") as? Map<*, *>)
+                    ?.entries
+                    ?.mapNotNull { (k, v) ->
+                        val key = k as? String
+                        val num = (v as? Number)?.toDouble()
+                        if (key != null && num != null) key to num else null
+                    }
+                    ?.toMap()
+                    ?.toMutableMap()
+                    ?: mutableMapOf()
+
+                // Switch this month from month-wide override to per-site tracking
+                existingList.remove(cleanMonth)
+                existingPayments.remove(cleanMonth)
+
+                if (isSettled) {
+                    existingList.add(sitePayKey)
+                } else {
+                    existingList.remove(sitePayKey)
+                }
+
+                if (paidAmount == null) {
+                    if (!isSettled) existingPayments.remove(sitePayKey)
+                } else if (paidAmount <= 0.0) {
+                    existingPayments.remove(sitePayKey)
+                } else {
+                    existingPayments[sitePayKey] = paidAmount.coerceIn(0.0, 100000000.0)
+                }
+
                 val trimmedPayments = existingPayments.entries
                     .sortedBy { it.key }
                     .takeLast(120)

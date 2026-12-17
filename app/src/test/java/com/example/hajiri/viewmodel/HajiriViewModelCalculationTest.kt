@@ -296,4 +296,63 @@ class HajiriViewModelCalculationTest {
         assertEquals(200.0, statsCombined.otEarnings, 0.01)
         assertEquals(2550.0, statsCombined.netTakeHome, 0.01)
     }
+
+    @Test
+    fun calculateMonthlyStats_siteWisePreviousPendingAndPerSiteSettlement() {
+        val siteA = WorkSite(
+            id = "site_a",
+            name = "साइट A",
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 600.0,
+            otRate = 80.0,
+            workDays = 26
+        )
+        val siteB = WorkSite(
+            id = "site_b",
+            name = "साइट B",
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 1000.0,
+            otRate = 120.0,
+            workDays = 26
+        )
+
+        // Sept 2026: 1 day at siteA (600 auto) + manual due 2000 on siteB -> siteA marked settled, siteB unpaid
+        // July 2026: standalone manual pending 1500 on siteB (no attendance rows for July)
+        val attendance = mapOf(
+            "2026-09-10" to AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "site_a"),
+            "2026-10-01" to AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "site_a")
+        )
+
+        val settings = UserSettings(
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 600.0,
+            otRate = 80.0,
+            activeSiteId = "site_a",
+            sites = listOf(siteA, siteB),
+            settledMonths = listOf("2026-09@site_a"),
+            monthPayments = mapOf(
+                "due@2026-09@site_b" to 2000.0,
+                "due@2026-07@site_b" to 1500.0
+            )
+        )
+
+        val stats = HajiriViewModel.calculateMonthlyStats(
+            monthKey = "2026-10",
+            att = attendance,
+            ot = emptyMap(),
+            adv = emptyList(),
+            sett = settings
+        )
+
+        // Carry forward should exclude settled site_a (600), and sum unpaid manual dues on site_b (2000 + 1500 = 3500)
+        assertEquals(3500.0, stats.carryForwardAdded, 0.01)
+        assertEquals(2, stats.previousMonthsPendingCount)
+        assertEquals(2000.0, stats.previousMonthRawBalance, 0.01)
+        assertEquals(600.0, stats.previousMonthPaidAmount, 0.01)
+        assertEquals(1, stats.previousPendingSiteBalances.size)
+        assertEquals("site_b", stats.previousPendingSiteBalances.first().siteId)
+        assertEquals(3500.0, stats.previousPendingSiteBalances.first().remainingAmount, 0.01)
+        // Oct base 600 + 3500 carry-forward = 4100
+        assertEquals(4100.0, stats.netTakeHome, 0.01)
+    }
 }

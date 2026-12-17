@@ -25,6 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -876,7 +877,11 @@ fun HomeScreen(
                             color = palette.accent.copy(alpha = 0.12f),
                             border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.3f)),
                             modifier = Modifier
-                                .clickable { viewModel.showPrevBalanceDialog.value = true }
+                                .minimumInteractiveComponentSize()
+                                .clickable {
+                                    viewModel.prevBalanceOpenAddForm.value = false
+                                    viewModel.showPrevBalanceDialog.value = true
+                                }
                                 .testTag("open_prev_balance_home_btn")
                         ) {
                             Text(
@@ -938,6 +943,81 @@ fun HomeScreen(
                         )
                     }
 
+                    if (stats.previousPendingSiteBalances.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "🏗️ किस साइट पर बाकी है:",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            stats.previousPendingSiteBalances.forEach { sb ->
+                                val sColor = siteColorForIndex(sb.colorIndex)
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = sColor.copy(alpha = 0.12f),
+                                    border = BorderStroke(1.dp, sColor.copy(alpha = 0.4f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable {
+                                            viewModel.prevBalanceOpenAddForm.value = false
+                                            viewModel.showPrevBalanceDialog.value = true
+                                        }
+                                        .testTag("home_prev_site_badge_${sb.siteId}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .background(sColor, CircleShape)
+                                        )
+                                        Text(
+                                            text = "${sb.siteName}: ₹${DateUtils.formatInr(sb.remainingAmount)}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sColor
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.accent.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clickable { viewModel.openPreviousBalanceAddSite() }
+                            .testTag("prev_balance_add_site_btn")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "➕ साइट के हिसाब से पिछला बाकी जोड़ें / बदलें",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.accent
+                            )
+                        }
+                    }
+
                     if ((stats.previousMonthRawBalance > 0.0 || stats.previousMonthPaidAmount > 0.0) && stats.previousMonthKey.isNotBlank()) {
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(
@@ -982,7 +1062,10 @@ fun HomeScreen(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clickable { viewModel.showPrevBalanceDialog.value = true }
+                                    .clickable {
+                                        viewModel.prevBalanceOpenAddForm.value = false
+                                        viewModel.showPrevBalanceDialog.value = true
+                                    }
                                     .testTag("prev_month_partial_btn")
                             ) {
                                 Box(

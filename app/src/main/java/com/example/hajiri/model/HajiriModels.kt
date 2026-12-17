@@ -138,6 +138,18 @@ data class SiteMonthlyBreakdown(
     val workedDays: Float = 0f
 )
 
+data class PreviousMonthSiteBalance(
+    val siteId: String,
+    val siteName: String,
+    val colorIndex: Int,
+    val autoEarnings: Double = 0.0,
+    val manualPendingAmount: Double = 0.0,
+    val totalAmount: Double = 0.0,
+    val paidAmount: Double = 0.0,
+    val remainingAmount: Double = 0.0,
+    val isSettled: Boolean = false
+)
+
 data class MonthlyStats(
     val yearMonth: String,
     val presentDays: Int = 0,
@@ -159,7 +171,8 @@ data class MonthlyStats(
     val netTakeHome: Double = 0.0,
     val attendancePercentage: Int = 0,
     val workedDays: Float = 0f,
-    val siteBreakdowns: List<SiteMonthlyBreakdown> = emptyList()
+    val siteBreakdowns: List<SiteMonthlyBreakdown> = emptyList(),
+    val previousPendingSiteBalances: List<PreviousMonthSiteBalance> = emptyList()
 )
 
 enum class ExpenseCategory(

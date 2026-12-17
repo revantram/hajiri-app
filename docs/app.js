@@ -351,6 +351,164 @@
     return Math.max(0, base + otEarn - adv);
   }
 
+  function extractMonthKeyFromPaymentKey(key) {
+    if (!key || typeof key !== 'string') return null;
+    if (key.startsWith('due@')) {
+      const m = key.slice(4, 11);
+      return /^\d{4}-\d{2}$/.test(m) ? m : null;
+    }
+    const m = key.slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(m) && (key.length === 7 || key[7] === '@')) return m;
+    return null;
+  }
+
+  function computePreviousMonthBreakdown(monthKey) {
+    const sett = state.settings;
+    const sitesList = resolveSitesList(sett);
+    const defaultSiteId = (sitesList.find((s) => s.id === 'default') || sitesList[0]).id;
+    const resolveSid = (rawId) => (rawId && sitesList.some((s) => s.id === rawId) ? rawId : defaultSiteId);
+
+    const siteBase = new Map();
+    const siteOt = new Map();
+    const siteAdv = new Map();
+    const manualDue = new Map();
+    sitesList.forEach((s) => {
+      siteBase.set(s.id, 0);
+      siteOt.set(s.id, 0);
+      siteAdv.set(s.id, 0);
+      manualDue.set(s.id, 0);
+    });
+
+    Object.entries(state.attendance).forEach(([k, v]) => {
+      if (!k.startsWith(monthKey)) return;
+      const sid = resolveSid(v.siteId);
+      const rate = perDayForSite(monthKey, sid, sett);
+      if (v.status === 'present') siteBase.set(sid, siteBase.get(sid) + rate);
+      else if (v.status === 'half') siteBase.set(sid, siteBase.get(sid) + rate / 2);
+    });
+
+    Object.entries(state.overtime).forEach(([k, rec]) => {
+      if (!k.startsWith(monthKey)) return;
+      const sid = resolveSid(rec.siteId);
+      siteOt.set(sid, siteOt.get(sid) + (Number(rec.hours) || 0) * otRateForSite(sid, sett));
+    });
+
+    state.advances.forEach((a) => {
+      if (!(a.dateKey || '').startsWith(monthKey)) return;
+      const sid = resolveSid(a.siteId);
+      siteAdv.set(sid, siteAdv.get(sid) + (Number(a.amount) || 0));
+    });
+
+    Object.entries(sett.monthPayments || {}).forEach(([k, val]) => {
+      if (k.startsWith(`due@${monthKey}@`) && Number(val) > 0) {
+        const sid = resolveSid(k.slice(`due@${monthKey}@`.length));
+        manualDue.set(sid, manualDue.get(sid) + Number(val));
+      }
+    });
+
+    let sumBase = 0, sumOt = 0, sumAdv = 0, sumManual = 0;
+    const siteAuto = new Map();
+    const siteTotals = new Map();
+    sitesList.forEach((s) => {
+      const b = siteBase.get(s.id) || 0;
+      const o = siteOt.get(s.id) || 0;
+      const ad = siteAdv.get(s.id) || 0;
+      const man = manualDue.get(s.id) || 0;
+      sumBase += b; sumOt += o; sumAdv += ad; sumManual += man;
+      const autoNet = Math.max(0, b + o - ad);
+      siteAuto.set(s.id, autoNet);
+      siteTotals.set(s.id, autoNet + man);
+    });
+
+    const totalEarned = Math.max(0, sumBase + sumOt - sumAdv) + sumManual;
+    const isMonthSettled = (sett.settledMonths || []).includes(monthKey);
+    const hasPerSiteOverrides = !isMonthSettled && (
+      (sett.settledMonths || []).some((k) => k.startsWith(`${monthKey}@`)) ||
+      Object.keys(sett.monthPayments || {}).some((k) => k.startsWith(`${monthKey}@`))
+    );
+
+    if (isMonthSettled) {
+      const siteBalances = sitesList.map((s, idx) => {
+        const autoEarnings = siteAuto.get(s.id) || 0;
+        const manualPendingAmount = manualDue.get(s.id) || 0;
+        const totalAmount = autoEarnings + manualPendingAmount;
+        if (totalAmount <= 0) return null;
+        return {
+          siteId: s.id, siteName: s.name, colorIndex: idx,
+          autoEarnings, manualPendingAmount, totalAmount,
+          paidAmount: totalAmount, remainingAmount: 0, isSettled: true
+        };
+      }).filter(Boolean);
+      return {
+        earned: totalEarned,
+        paid: totalEarned,
+        remaining: 0,
+        isSettled: totalEarned > 0,
+        siteBalances
+      };
+    }
+
+    if (hasPerSiteOverrides) {
+      let sumEarned = 0, sumPaid = 0, sumRem = 0;
+      const siteBalances = sitesList.map((s, idx) => {
+        const autoEarnings = siteAuto.get(s.id) || 0;
+        const manualPendingAmount = manualDue.get(s.id) || 0;
+        const totalAmount = autoEarnings + manualPendingAmount;
+        if (totalAmount <= 0) return null;
+        const spKey = `${monthKey}@${s.id}`;
+        const siteSettled = (sett.settledMonths || []).includes(spKey);
+        const paidAmount = siteSettled
+          ? totalAmount
+          : Math.max(0, Math.min(totalAmount, Number(sett.monthPayments[spKey] || 0)));
+        const remainingAmount = Math.max(0, totalAmount - paidAmount);
+        sumEarned += totalAmount; sumPaid += paidAmount; sumRem += remainingAmount;
+        return {
+          siteId: s.id, siteName: s.name, colorIndex: idx,
+          autoEarnings, manualPendingAmount, totalAmount,
+          paidAmount, remainingAmount,
+          isSettled: totalAmount > 0 && remainingAmount <= 0.01
+        };
+      }).filter(Boolean);
+      return {
+        earned: sumEarned,
+        paid: sumPaid,
+        remaining: sumRem,
+        isSettled: sumEarned > 0 && sumRem <= 0.01,
+        siteBalances
+      };
+    }
+
+    const monthPaid = Math.max(0, Math.min(totalEarned, Number((sett.monthPayments || {})[monthKey] || 0)));
+    const monthRem = Math.max(0, totalEarned - monthPaid);
+    let sumSiteTotals = 0;
+    siteTotals.forEach((v) => { sumSiteTotals += v; });
+
+    const siteBalances = sitesList.map((s, idx) => {
+      const autoEarnings = siteAuto.get(s.id) || 0;
+      const manualPendingAmount = manualDue.get(s.id) || 0;
+      const totalAmount = autoEarnings + manualPendingAmount;
+      if (totalAmount <= 0) return null;
+      const paidAmount = (sumSiteTotals > 0 && monthPaid > 0)
+        ? Math.max(0, Math.min(totalAmount, (totalAmount / sumSiteTotals) * monthPaid))
+        : 0;
+      const remainingAmount = Math.max(0, totalAmount - paidAmount);
+      return {
+        siteId: s.id, siteName: s.name, colorIndex: idx,
+        autoEarnings, manualPendingAmount, totalAmount,
+        paidAmount, remainingAmount,
+        isSettled: totalAmount > 0 && remainingAmount <= 0.01
+      };
+    }).filter(Boolean);
+
+    return {
+      earned: totalEarned,
+      paid: monthPaid,
+      remaining: monthRem,
+      isSettled: totalEarned > 0 && monthRem <= 0.01,
+      siteBalances
+    };
+  }
+
   function calculateMonthlyStats(monthKey) {
     const sett = state.settings;
     const sitesList = resolveSitesList(sett);
@@ -441,29 +599,41 @@
       const m = (item.dateKey || '').slice(0, 7);
       if (m.length === 7 && m < monthKey) candidateMonths.add(m);
     });
+    Object.keys(sett.monthPayments || {}).forEach((k) => {
+      const m = extractMonthKeyFromPaymentKey(k);
+      if (m && m < monthKey) candidateMonths.add(m);
+    });
 
     let carryForwardAdded = 0;
     let pendingMonthsCount = 0;
+    const pendingBySite = new Map();
     candidateMonths.forEach((pm) => {
-      const earned = calculateSingleMonthRawNet(pm);
-      const paid = sett.settledMonths.includes(pm)
-        ? earned
-        : Math.max(0, Math.min(earned, Number(sett.monthPayments[pm] || 0)));
-      const rem = Math.max(0, earned - paid);
-      if (rem > 0.01) {
-        carryForwardAdded += rem;
+      const bd = computePreviousMonthBreakdown(pm);
+      if (bd.remaining > 0.01) {
+        carryForwardAdded += bd.remaining;
         pendingMonthsCount++;
+        bd.siteBalances.forEach((sb) => {
+          if (sb.remainingAmount > 0.01) {
+            pendingBySite.set(sb.siteId, (pendingBySite.get(sb.siteId) || 0) + sb.remainingAmount);
+          }
+        });
       }
     });
 
+    const previousPendingSiteBalances = sitesList.map((s, idx) => {
+      const rem = pendingBySite.get(s.id) || 0;
+      return rem > 0.01
+        ? { siteId: s.id, siteName: s.name, colorIndex: idx, remainingAmount: rem }
+        : null;
+    }).filter(Boolean);
+
     const prevMonthKey = shiftMonthKey(monthKey, -1);
     const prevMonthTitle = formatHindiMonthYear(prevMonthKey);
-    const prevEarned = calculateSingleMonthRawNet(prevMonthKey);
-    const prevPaid = sett.settledMonths.includes(prevMonthKey)
-      ? prevEarned
-      : Math.max(0, Math.min(prevEarned, Number(sett.monthPayments[prevMonthKey] || 0)));
-    const prevRemaining = Math.max(0, prevEarned - prevPaid);
-    const isPrevReceived = prevEarned > 0 && prevRemaining <= 0.01;
+    const prevBd = computePreviousMonthBreakdown(prevMonthKey);
+    const prevEarned = prevBd.earned;
+    const prevPaid = prevBd.paid;
+    const prevRemaining = prevBd.remaining;
+    const isPrevReceived = prevBd.isSettled;
 
     const workedDays = p + h * 0.5;
     const effectiveWd = effectiveWorkDaysFor(monthKey, sett.activeSiteId, sett);
@@ -492,29 +662,46 @@
       netTakeHome: Math.max(0, baseEarnings + otEarnings - totalAdvance + carryForwardAdded),
       attendancePercentage,
       workedDays,
-      siteBreakdowns
+      siteBreakdowns,
+      previousPendingSiteBalances
     };
   }
 
-  function getPreviousMonthsSummary(currentMonthKey) {
-    const sett = state.settings;
+  function getPreviousMonthsSummary(currentMonthKey, includeEmptyForPicker = false) {
     const months = new Set();
     for (let i = 1; i <= 12; i++) months.add(shiftMonthKey(currentMonthKey, -i));
     Object.keys(state.attendance).forEach((k) => {
       const m = k.slice(0, 7);
       if (m < currentMonthKey) months.add(m);
     });
+    Object.keys(state.overtime).forEach((k) => {
+      const m = k.slice(0, 7);
+      if (m < currentMonthKey) months.add(m);
+    });
+    state.advances.forEach((item) => {
+      const m = (item.dateKey || '').slice(0, 7);
+      if (m.length === 7 && m < currentMonthKey) months.add(m);
+    });
+    Object.keys(state.settings.monthPayments || {}).forEach((k) => {
+      const m = extractMonthKeyFromPaymentKey(k);
+      if (m && m < currentMonthKey) months.add(m);
+    });
     return Array.from(months)
       .sort()
       .reverse()
       .map((mKey) => {
-        const earned = calculateSingleMonthRawNet(mKey);
-        const isSettled = sett.settledMonths.includes(mKey);
-        const paid = isSettled ? earned : Math.max(0, Math.min(earned, Number(sett.monthPayments[mKey] || 0)));
-        const remaining = Math.max(0, earned - paid);
-        return { mKey, title: formatHindiMonthYear(mKey), earned, paid, remaining, isSettled };
+        const bd = computePreviousMonthBreakdown(mKey);
+        return {
+          mKey,
+          title: formatHindiMonthYear(mKey),
+          earned: bd.earned,
+          paid: bd.paid,
+          remaining: bd.remaining,
+          isSettled: bd.isSettled,
+          siteBalances: bd.siteBalances
+        };
       })
-      .filter((x) => x.earned > 0 || x.paid > 0);
+      .filter((x) => includeEmptyForPicker || x.earned > 0 || x.paid > 0);
   }
 
   // iOS Safari Detection & Install Guide
@@ -773,11 +960,54 @@
     });
   }
 
-  // Modal: Previous Months Settlement
-  function openPrevBalanceModal() {
-    const months = getPreviousMonthsSummary(monthKeyFromDate());
+  function clearPerSiteSettlementOverrides(sett, mk) {
+    sett.settledMonths = (sett.settledMonths || []).filter((x) => x !== mk && !x.startsWith(`${mk}@`));
+    Object.keys(sett.monthPayments || {}).forEach((k) => {
+      if (k === mk || k.startsWith(`${mk}@`)) {
+        delete sett.monthPayments[k];
+      }
+    });
+  }
+
+  // Modal: Previous Months Settlement (with per-site pending tagging & payment)
+  function openPrevBalanceModal(initialShowAdd = false) {
+    const curMk = monthKeyFromDate();
+    const months = getPreviousMonthsSummary(curMk, false);
+    const pickerMonths = getPreviousMonthsSummary(curMk, true);
+    const sites = resolveSitesList();
+
+    const monthOptions = pickerMonths.map((m) => `
+      <option value="${escapeHtml(m.mKey)}">${escapeHtml(m.title)}</option>
+    `).join('');
+    const siteOptions = sites.map((s) => `
+      <option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>
+    `).join('');
+
+    const addPanelHtml = `
+      <div class="glass-subcard" style="margin-bottom:12px;border:1px solid rgba(99,102,241,0.35);">
+        <button type="button" id="toggle-prev-due-form-btn" style="width:100%;display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:12.5px;color:var(--accent);">
+          <span>➕ किस साइट पर बाकी है? (नया बाकी जोड़ें)</span>
+          <span>${initialShowAdd ? '▲' : '▼'}</span>
+        </button>
+        <div id="prev-due-add-panel" style="display:${initialShowAdd ? 'block' : 'none'};margin-top:10px;">
+          <div class="field-group" style="margin-bottom:8px;">
+            <label class="field-label" for="prev-due-month">📅 किस महीने का बाकी है?</label>
+            <select id="prev-due-month" class="field-select">${monthOptions}</select>
+          </div>
+          <div class="field-group" style="margin-bottom:8px;">
+            <label class="field-label" for="prev-due-site">🏗️ किस साइट पर पैसा बाकी है?</label>
+            <select id="prev-due-site" class="field-select">${siteOptions}</select>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="number" inputmode="decimal" id="prev-due-amt" class="field-input" style="min-height:42px;padding:6px 10px;font-size:13px;" placeholder="बाकी राशि (₹) जैसे: 2500">
+            <button type="button" class="btn-primary btn-sm" id="prev-due-save-btn" style="width:auto;white-space:nowrap;">सेव ✓</button>
+          </div>
+        </div>
+      </div>
+    `;
+
     const rows = months.length === 0
-      ? `<p class="section-sub">पिछले महीनों का कोई बकाया डेटा नहीं मिला।</p>`
+      ? `<p class="section-sub">पिछले महीनों का कोई बकाया डेटा नहीं मिला। ऊपर से किसी साइट का पिछला बाकी जोड़ें।</p>`
       : months.map((m) => `
         <div class="glass-subcard" style="margin-bottom:10px;">
           <div class="section-row">
@@ -787,24 +1017,142 @@
             </strong>
           </div>
           <div class="row-meta" style="margin:4px 0 8px;">कुल कमाई: ₹${formatInr(m.earned)} • मिला: ₹${formatInr(m.paid)}</div>
+          ${m.siteBalances.length > 0 ? `
+            <div style="background:var(--bg-soft, rgba(148,163,184,0.1));border-radius:10px;padding:8px;margin-bottom:8px;display:grid;gap:8px;">
+              <div style="font-size:10.5px;font-weight:800;color:var(--text-secondary);">🏗️ साइट के अनुसार बाकी:</div>
+              ${m.siteBalances.map((sb) => {
+                const sCol = siteColor(sb.colorIndex);
+                return `
+                  <div style="display:grid;gap:5px;">
+                    <div class="section-row" style="gap:6px;">
+                      <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
+                        <span class="site-dot" style="background:${sCol};"></span>
+                        <div style="min-width:0;">
+                          <div style="font-size:12px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                            ${escapeHtml(sb.siteName)}${sb.manualPendingAmount > 0 ? ` (दर्ज ₹${formatInr(sb.manualPendingAmount)})` : ''}
+                          </div>
+                          <div class="row-meta">कुल ₹${formatInr(sb.totalAmount)} • मिला ₹${formatInr(sb.paidAmount)}</div>
+                        </div>
+                      </div>
+                      <strong style="font-size:12px;color:${sb.remainingAmount > 0.01 ? sCol : 'var(--green)'};white-space:nowrap;">
+                        ${sb.remainingAmount > 0.01 ? `बाकी ₹${formatInr(sb.remainingAmount)}` : '✅ चुकता'}
+                      </strong>
+                    </div>
+                    <div style="display:flex;gap:5px;align-items:center;">
+                      <input type="number" inputmode="decimal" class="field-input" style="min-height:36px;padding:5px 8px;font-size:12px;" data-ps-inp="${escapeHtml(m.mKey)}@${escapeHtml(sb.siteId)}" placeholder="मिला ₹" value="${sb.paidAmount > 0 ? sb.paidAmount : ''}">
+                      <button type="button" class="btn-secondary btn-sm" data-ps-save="${escapeHtml(m.mKey)}@${escapeHtml(sb.siteId)}">सेव</button>
+                      <button type="button" class="btn-secondary btn-sm" data-ps-toggle="${escapeHtml(m.mKey)}@${escapeHtml(sb.siteId)}" data-settled="${sb.isSettled ? '1' : '0'}">${sb.isSettled ? 'बाकी' : '✓ मिला'}</button>
+                      ${sb.manualPendingAmount > 0 ? `<button type="button" class="mini-icon-btn" data-ps-del="${escapeHtml(m.mKey)}@${escapeHtml(sb.siteId)}" aria-label="हटाएं">🗑️</button>` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
           <div style="display:flex;gap:6px;">
-            <input type="number" inputmode="decimal" class="field-input" style="min-height:38px;padding:6px 10px;font-size:13px;" id="pm-inp-${m.mKey}" placeholder="मिली राशि ₹" value="${m.paid > 0 ? m.paid : ''}">
+            <input type="number" inputmode="decimal" class="field-input" style="min-height:38px;padding:6px 10px;font-size:13px;" id="pm-inp-${m.mKey}" placeholder="पूरे माह की मिली राशि ₹" value="${m.paid > 0 ? m.paid : ''}">
             <button type="button" class="btn-secondary btn-sm" data-pm-save="${m.mKey}">सेव</button>
             <button type="button" class="btn-secondary btn-sm" data-pm-toggle="${m.mKey}" data-settled="${m.isSettled ? '1' : '0'}">${m.isSettled ? 'बाकी करें' : 'पूरा मिला'}</button>
           </div>
         </div>
       `).join('');
 
-    openModal('💼 पिछले महीनों का हिसाब', rows, () => {
+    openModal('💼 पिछले महीनों का हिसाब', addPanelHtml + rows, () => {
+      const toggleBtn = document.getElementById('toggle-prev-due-form-btn');
+      const panel = document.getElementById('prev-due-add-panel');
+      if (toggleBtn && panel) {
+        toggleBtn.onclick = () => {
+          const isOpen = panel.style.display !== 'none';
+          panel.style.display = isOpen ? 'none' : 'block';
+        };
+      }
+      const addSaveBtn = document.getElementById('prev-due-save-btn');
+      if (addSaveBtn) {
+        addSaveBtn.onclick = () => {
+          const mk = document.getElementById('prev-due-month').value;
+          const sid = document.getElementById('prev-due-site').value || 'default';
+          const amt = Number(document.getElementById('prev-due-amt').value) || 0;
+          if (amt <= 0) {
+            showToast('⚠️ सही बाकी राशि डालें');
+            return;
+          }
+          const matched = matchSite(sid, state.settings);
+          commit((s) => {
+            if (!s.settings.monthPayments) s.settings.monthPayments = {};
+            s.settings.monthPayments[`due@${mk}@${matched.id}`] = amt;
+          }, syncSaveSettings);
+          openPrevBalanceModal(false);
+          showToast(`💼 ${formatHindiMonthYear(mk)} • ${matched.name}: ₹${formatInr(amt)} बाकी सेव ✓`);
+        };
+      }
+      document.querySelectorAll('[data-ps-save]').forEach((btn) => {
+        btn.onclick = () => {
+          const spKey = btn.dataset.psSave;
+          const inp = document.querySelector(`[data-ps-inp="${CSS.escape(spKey)}"]`);
+          const val = Math.max(0, Number(inp ? inp.value : 0) || 0);
+          const mk = spKey.split('@')[0];
+          const bd = computePreviousMonthBreakdown(mk);
+          const sid = spKey.slice(mk.length + 1);
+          const siteRow = bd.siteBalances.find((x) => x.siteId === sid);
+          const sTotal = siteRow ? siteRow.totalAmount : val;
+          const isFull = sTotal > 0 && val >= sTotal;
+          commit((s) => {
+            s.settings.settledMonths = (s.settings.settledMonths || []).filter((x) => x !== mk && x !== spKey);
+            if (!s.settings.monthPayments) s.settings.monthPayments = {};
+            delete s.settings.monthPayments[mk];
+            if (isFull) {
+              s.settings.settledMonths.push(spKey);
+              delete s.settings.monthPayments[spKey];
+            } else if (val > 0) {
+              s.settings.monthPayments[spKey] = val;
+            } else {
+              delete s.settings.monthPayments[spKey];
+            }
+          }, syncSaveSettings);
+          openPrevBalanceModal(false);
+          showToast('साइट का पिछला हिसाब अपडेट हुआ ✓');
+        };
+      });
+      document.querySelectorAll('[data-ps-toggle]').forEach((btn) => {
+        btn.onclick = () => {
+          const spKey = btn.dataset.psToggle;
+          const currentlySettled = btn.dataset.settled === '1';
+          const mk = spKey.split('@')[0];
+          commit((s) => {
+            s.settings.settledMonths = (s.settings.settledMonths || []).filter((x) => x !== mk && x !== spKey);
+            if (!s.settings.monthPayments) s.settings.monthPayments = {};
+            delete s.settings.monthPayments[mk];
+            if (currentlySettled) {
+              delete s.settings.monthPayments[spKey];
+            } else {
+              s.settings.settledMonths.push(spKey);
+              delete s.settings.monthPayments[spKey];
+            }
+          }, syncSaveSettings);
+          openPrevBalanceModal(false);
+        };
+      });
+      document.querySelectorAll('[data-ps-del]').forEach((btn) => {
+        btn.onclick = () => {
+          const spKey = btn.dataset.psDel;
+          commit((s) => {
+            if (s.settings.monthPayments) delete s.settings.monthPayments[`due@${spKey}`];
+            s.settings.settledMonths = (s.settings.settledMonths || []).filter((x) => x !== spKey);
+            if (s.settings.monthPayments) delete s.settings.monthPayments[spKey];
+          }, syncSaveSettings);
+          openPrevBalanceModal(false);
+          showToast('🗑️ अतिरिक्त बाकी हटाया गया');
+        };
+      });
       document.querySelectorAll('[data-pm-save]').forEach((btn) => {
         btn.onclick = () => {
           const mk = btn.dataset.pmSave;
           const val = Math.max(0, Number(document.getElementById(`pm-inp-${mk}`).value) || 0);
           commit((s) => {
-            s.settings.settledMonths = s.settings.settledMonths.filter((x) => x !== mk);
+            clearPerSiteSettlementOverrides(s.settings, mk);
             s.settings.monthPayments[mk] = val;
           }, syncSaveSettings);
-          openPrevBalanceModal();
+          openPrevBalanceModal(false);
           showToast('हिसाब अपडेट हुआ');
         };
       });
@@ -813,15 +1161,12 @@
           const mk = btn.dataset.pmToggle;
           const currentlySettled = btn.dataset.settled === '1';
           commit((s) => {
-            if (currentlySettled) {
-              s.settings.settledMonths = s.settings.settledMonths.filter((x) => x !== mk);
-              delete s.settings.monthPayments[mk];
-            } else {
-              if (!s.settings.settledMonths.includes(mk)) s.settings.settledMonths.push(mk);
-              delete s.settings.monthPayments[mk];
+            clearPerSiteSettlementOverrides(s.settings, mk);
+            if (!currentlySettled) {
+              s.settings.settledMonths.push(mk);
             }
           }, syncSaveSettings);
-          openPrevBalanceModal();
+          openPrevBalanceModal(false);
         };
       });
     });
@@ -1285,6 +1630,23 @@
             ${displayPending <= 0.01 ? (homeStats.previousMonthPaidAmount > 0 ? '✅ पूरा ले लिया गया' : 'कोई बाकी नहीं') : '➕ कुल सैलरी में जुड़ा है'}
           </span>
         </div>
+        ${homeStats.previousPendingSiteBalances.length > 0 ? `
+          <div style="margin-top:8px;">
+            <div style="font-size:11px;font-weight:700;color:var(--text-secondary);margin-bottom:5px;">🏗️ किस साइट पर बाकी है:</div>
+            <div class="site-pills-row" style="padding:0;">
+              ${homeStats.previousPendingSiteBalances.map((sb) => {
+                const sCol = siteColor(sb.colorIndex);
+                return `
+                  <button type="button" class="site-pill" data-open-prev-bal style="border-color:${sCol}66;background:${sCol}1A;color:${sCol};">
+                    <span class="site-dot" style="background:${sCol};"></span>
+                    <span>${escapeHtml(sb.siteName)}: ₹${formatInr(sb.remainingAmount)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+        <button type="button" class="btn-secondary btn-sm" id="home-add-prev-site-btn" style="width:100%;margin-top:8px;color:var(--accent);border-color:rgba(99,102,241,0.3);">➕ साइट के हिसाब से पिछला बाकी जोड़ें / बदलें</button>
         ${(homeStats.previousMonthRawBalance > 0 || homeStats.previousMonthPaidAmount > 0) ? `
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px;">
             <button type="button" class="btn-secondary btn-sm" id="prev-unpaid-btn">बाकी जोड़ें</button>
@@ -1390,23 +1752,25 @@
     document.querySelectorAll('[data-cal-day]').forEach((el) => {
       el.onclick = () => openDayModal(el.dataset.calDay);
     });
-    document.getElementById('open-prev-bal-btn').onclick = openPrevBalanceModal;
+    document.getElementById('open-prev-bal-btn').onclick = () => openPrevBalanceModal(false);
+    document.querySelectorAll('[data-open-prev-bal]').forEach((el) => {
+      el.onclick = () => openPrevBalanceModal(false);
+    });
+    const addPrevSiteBtn = document.getElementById('home-add-prev-site-btn');
+    if (addPrevSiteBtn) addPrevSiteBtn.onclick = () => openPrevBalanceModal(true);
     const prevUnpaid = document.getElementById('prev-unpaid-btn');
     if (prevUnpaid) {
       prevUnpaid.onclick = () => commit((s) => {
-        s.settings.settledMonths = s.settings.settledMonths.filter((x) => x !== homeStats.previousMonthKey);
-        delete s.settings.monthPayments[homeStats.previousMonthKey];
+        clearPerSiteSettlementOverrides(s.settings, homeStats.previousMonthKey);
       }, syncSaveSettings);
     }
     const prevPartial = document.getElementById('prev-partial-btn');
-    if (prevPartial) prevPartial.onclick = openPrevBalanceModal;
+    if (prevPartial) prevPartial.onclick = () => openPrevBalanceModal(false);
     const prevPaid = document.getElementById('prev-paid-btn');
     if (prevPaid) {
       prevPaid.onclick = () => commit((s) => {
-        if (!s.settings.settledMonths.includes(homeStats.previousMonthKey)) {
-          s.settings.settledMonths.push(homeStats.previousMonthKey);
-        }
-        delete s.settings.monthPayments[homeStats.previousMonthKey];
+        clearPerSiteSettlementOverrides(s.settings, homeStats.previousMonthKey);
+        s.settings.settledMonths.push(homeStats.previousMonthKey);
       }, syncSaveSettings);
     }
     document.getElementById('open-adv-btn').onclick = openAddAdvanceModal;
@@ -1753,6 +2117,10 @@
         ]
       : [];
 
+    const prevSiteLines = st.previousPendingSiteBalances.map(
+      (psb) => `   • ${psb.siteName}: ₹${formatInr(psb.remainingAmount)} बाकी`
+    );
+
     const summaryText = [
       `📋 हाजिरी रिपोर्ट — ${formatHindiMonthYear(mKey)}`,
       `हाजिर: ${st.presentDays} | गैरहाजिर: ${st.absentDays} | आधा दिन: ${st.halfDays}`,
@@ -1760,6 +2128,7 @@
       `कुल कमाई: ₹${formatInr(st.baseEarnings + st.otEarnings)}`,
       `एडवांस कटौती: -₹${formatInr(st.totalAdvance)}`,
       st.carryForwardAdded > 0 ? `पिछला बाकी: +₹${formatInr(st.carryForwardAdded)}` : null,
+      ...prevSiteLines,
       ...siteReportLines,
       `हाथ में आएगा: ₹${formatInr(st.netTakeHome)}`
     ].filter(Boolean).join('\n');
@@ -1806,6 +2175,25 @@
                       <span class="section-sub"> • ${sb.workedDays} दिन${sb.advanceAmount > 0 ? ` • -₹${formatInr(sb.advanceAmount)} एडवांस` : ''}</span>
                     </div>
                     <strong style="font-size:13px;">₹${formatInr(sb.netEarnings)}</strong>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
+        ${st.previousPendingSiteBalances.length > 0 ? `
+          <div class="glass-subcard" style="margin-top:10px;">
+            <div class="section-sub" style="margin-bottom:6px;font-weight:800;">💼 पिछला बाकी (साइट के अनुसार): +₹${formatInr(st.carryForwardAdded)}</div>
+            <div class="item-list" style="gap:5px;">
+              ${st.previousPendingSiteBalances.map((psb) => {
+                const col = siteColor(psb.colorIndex);
+                return `
+                  <div class="section-row">
+                    <div style="display:flex;align-items:center;gap:6px;">
+                      <span class="site-dot" style="background:${col};"></span>
+                      <strong style="font-size:12px;color:${col};">${escapeHtml(psb.siteName)}</strong>
+                    </div>
+                    <strong style="font-size:12.5px;color:var(--amber);">₹${formatInr(psb.remainingAmount)} बाकी</strong>
                   </div>
                 `;
               }).join('')}

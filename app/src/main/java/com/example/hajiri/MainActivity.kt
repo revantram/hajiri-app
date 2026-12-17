@@ -247,6 +247,7 @@ fun MainApp(
     val showTheme by viewModel.showThemeDialog.collectAsState()
     val showUpdate by viewModel.showUpdateDialog.collectAsState()
     val showPrevBalance by viewModel.showPrevBalanceDialog.collectAsState()
+    val prevBalanceOpenAddForm by viewModel.prevBalanceOpenAddForm.collectAsState()
     val showSites by viewModel.showSitesDialog.collectAsState()
     val previousMonthsSummary by viewModel.previousMonthsSummary.collectAsState()
     val autoUpdateEnabled by viewModel.autoUpdateCheckEnabled.collectAsState()
@@ -475,15 +476,30 @@ fun MainApp(
         }
 
         if (showPrevBalance) {
+            val sitesList = viewModel.resolveSitesList(settings)
             PreviousBalanceDialog(
                 months = previousMonthsSummary,
+                sites = sitesList,
+                initialShowAddForm = prevBalanceOpenAddForm,
                 onToggleSettled = { mKey, settled ->
                     viewModel.toggleMonthSettled(mKey, settled)
                 },
                 onPartialPayment = { mKey, paid ->
                     viewModel.recordMonthPartialPayment(mKey, paid)
                 },
-                onDismiss = { viewModel.showPrevBalanceDialog.value = false }
+                onSaveSitePending = { mKey, sId, amt ->
+                    viewModel.savePreviousMonthSitePending(mKey, sId, amt)
+                },
+                onToggleSiteSettled = { mKey, sId, settled ->
+                    viewModel.togglePreviousMonthSiteSettled(mKey, sId, settled)
+                },
+                onSitePartialPayment = { mKey, sId, paid ->
+                    viewModel.recordPreviousMonthSitePartialPayment(mKey, sId, paid)
+                },
+                onDismiss = {
+                    viewModel.prevBalanceOpenAddForm.value = false
+                    viewModel.showPrevBalanceDialog.value = false
+                }
             )
         }
 

@@ -74,7 +74,8 @@ data class PreviousMonthBalanceItem(
     val earnedAmount: Double = 0.0,
     val paidAmount: Double = 0.0,
     val remainingAmount: Double,
-    val isReceived: Boolean
+    val isReceived: Boolean,
+    val siteBalances: List<com.example.hajiri.model.PreviousMonthSiteBalance> = emptyList()
 )
 
 enum class SyncStatus(val badgeText: String) {
@@ -207,6 +208,7 @@ class HajiriViewModel(
     var showThemeDialog = MutableStateFlow(false)
     var showUpdateDialog = MutableStateFlow(false)
     var showPrevBalanceDialog = MutableStateFlow(false)
+    var prevBalanceOpenAddForm = MutableStateFlow(false)
     var showSitesDialog = MutableStateFlow(false)
 
     // Daily reminder state
@@ -229,7 +231,7 @@ class HajiriViewModel(
     private val _updateRepoSlug = MutableStateFlow(AppUpdateChecker.DEFAULT_GITHUB_REPO)
     val updateRepoSlug: StateFlow<String> = _updateRepoSlug.asStateFlow()
 
-    private val _installedVersionName = MutableStateFlow("1.17")
+    private val _installedVersionName = MutableStateFlow("1.18")
     val installedVersionName: StateFlow<String> = _installedVersionName.asStateFlow()
 
     private val _updateCheckState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
@@ -310,7 +312,7 @@ class HajiriViewModel(
         DateUtils.calculateStreak(att, tKey)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), Pair(0, 0))
 
-    // Previous completed months' remaining balance & partial payment summary (past 24 months / recorded years)
+    // Previous completed months' remaining balance & per-site partial payment summary (past 24 months)
     val previousMonthsSummary: StateFlow<List<PreviousMonthBalanceItem>> = combine(
         todayMonthKeyState, attendance, overtimeRecords, advances, settings
     ) { tMonthKey, att, otRecs, adv, sett ->
@@ -318,18 +320,16 @@ class HajiriViewModel(
         (1..24).mapNotNull { offset ->
             val ym = now.minusMonths(offset.toLong())
             val mKey = ym.toString()
-            val earned = calculateSingleMonthRawNet(mKey, att, otRecs, adv, sett)
-            val isLegacySettled = mKey in sett.settledMonths
-            val recordedPaid = if (isLegacySettled) earned else (sett.monthPayments[mKey] ?: 0.0).coerceIn(0.0, earned)
-            val remaining = maxOf(0.0, earned - recordedPaid)
-            if (offset <= 6 || earned > 0.0 || recordedPaid > 0.0) {
+            val breakdown = computePreviousMonthBreakdown(mKey, att, otRecs, adv, sett)
+            if (offset <= 6 || breakdown.earned > 0.0 || breakdown.paid > 0.0) {
                 PreviousMonthBalanceItem(
                     monthKey = mKey,
                     monthTitle = DateUtils.formatHindiMonthYear(ym),
-                    earnedAmount = earned,
-                    paidAmount = recordedPaid,
-                    remainingAmount = remaining,
-                    isReceived = earned > 0.0 && remaining <= 0.01
+                    earnedAmount = breakdown.earned,
+                    paidAmount = breakdown.paid,
+                    remainingAmount = breakdown.remaining,
+                    isReceived = breakdown.isReceived,
+                    siteBalances = breakdown.siteBalances
                 )
             } else null
         }
@@ -1306,6 +1306,9 @@ class HajiriViewModel(
                     "+₹${DateUtils.formatInr(stats.carryForwardAdded)}"
                 }
                 append("💼 पिछला बाकी (${stats.previousMonthsPendingCount} माह): $prevStatus\n")
+                stats.previousPendingSiteBalances.forEach { psb ->
+                    append("   • ${psb.siteName}: ₹${DateUtils.formatInr(psb.remainingAmount)} बाकी\n")
+                }
             }
             if (stats.siteBreakdowns.size > 1) {
                 append("━━━━━━━━━━━━━━━━━\n")
@@ -1331,11 +1334,16 @@ class HajiriViewModel(
         }
     }
 
+    fun openPreviousBalanceAddSite() {
+        prevBalanceOpenAddForm.value = true
+        showPrevBalanceDialog.value = true
+    }
+
     fun toggleMonthSettled(monthKey: String, isSettled: Boolean) {
         if (monthKey.isBlank()) return
         viewModelScope.launch {
             try {
-                val earned = calculateSingleMonthRawNet(
+                val breakdown = computePreviousMonthBreakdown(
                     monthKey = monthKey,
                     att = attendance.value,
                     ot = overtimeRecords.value,
@@ -1344,7 +1352,7 @@ class HajiriViewModel(
                 )
                 repository.setMonthPayment(
                     monthKey = monthKey,
-                    paidAmount = if (isSettled) earned else 0.0,
+                    paidAmount = if (isSettled) breakdown.earned else 0.0,
                     isSettled = isSettled
                 )
                 val title = DateUtils.formatHindiMonthYear(monthKey)
@@ -1364,13 +1372,14 @@ class HajiriViewModel(
         if (monthKey.isBlank()) return
         viewModelScope.launch {
             try {
-                val earned = calculateSingleMonthRawNet(
+                val breakdown = computePreviousMonthBreakdown(
                     monthKey = monthKey,
                     att = attendance.value,
                     ot = overtimeRecords.value,
                     adv = advances.value,
                     sett = settings.value
                 )
+                val earned = breakdown.earned
                 val cleanPaid = paidAmount.coerceIn(0.0, maxOf(earned, paidAmount))
                 val isFullySettled = earned > 0.0 && cleanPaid >= earned
                 repository.setMonthPayment(
@@ -1391,6 +1400,102 @@ class HajiriViewModel(
                 throw e
             } catch (_: Exception) {
                 _toastEvent.emit("⚠️ आंशिक भुगतान सेव नहीं हो सका")
+            }
+        }
+    }
+
+    fun savePreviousMonthSitePending(monthKey: String, siteId: String, pendingAmount: Double) {
+        if (monthKey.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val sett = settings.value
+                val resolvedSite = resolveSiteForRecord(siteId, resolveSitesList(sett))
+                repository.setPreviousMonthSitePending(
+                    monthKey = monthKey,
+                    siteId = resolvedSite.id,
+                    pendingAmount = pendingAmount
+                )
+                val title = DateUtils.formatHindiMonthYear(monthKey)
+                if (pendingAmount > 0.0) {
+                    _toastEvent.emit("💼 $title • ${resolvedSite.name}: ₹${DateUtils.formatInr(pendingAmount)} बाकी सेव ✓")
+                } else {
+                    _toastEvent.emit("🗑️ $title • ${resolvedSite.name} का अतिरिक्त बाकी हटाया गया")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _toastEvent.emit("⚠️ पिछला बाकी सेव नहीं हो सका")
+            }
+        }
+    }
+
+    fun togglePreviousMonthSiteSettled(monthKey: String, siteId: String, isSettled: Boolean) {
+        if (monthKey.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val sett = settings.value
+                val resolvedSite = resolveSiteForRecord(siteId, resolveSitesList(sett))
+                val breakdown = computePreviousMonthBreakdown(
+                    monthKey = monthKey,
+                    att = attendance.value,
+                    ot = overtimeRecords.value,
+                    adv = advances.value,
+                    sett = sett
+                )
+                val siteEarned = breakdown.siteBalances.firstOrNull { it.siteId == resolvedSite.id }?.totalAmount ?: 0.0
+                repository.setPreviousMonthSitePayment(
+                    monthKey = monthKey,
+                    siteId = resolvedSite.id,
+                    paidAmount = if (isSettled) siteEarned else 0.0,
+                    isSettled = isSettled
+                )
+                val title = DateUtils.formatHindiMonthYear(monthKey)
+                _toastEvent.emit(
+                    if (isSettled) "✅ $title • ${resolvedSite.name} का हिसाब चुकता हुआ"
+                    else "💼 $title • ${resolvedSite.name} का बाकी फिर से जोड़ा गया"
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _toastEvent.emit("⚠️ साइट का पिछला हिसाब अपडेट नहीं हो सका")
+            }
+        }
+    }
+
+    fun recordPreviousMonthSitePartialPayment(monthKey: String, siteId: String, paidAmount: Double) {
+        if (monthKey.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val sett = settings.value
+                val resolvedSite = resolveSiteForRecord(siteId, resolveSitesList(sett))
+                val breakdown = computePreviousMonthBreakdown(
+                    monthKey = monthKey,
+                    att = attendance.value,
+                    ot = overtimeRecords.value,
+                    adv = advances.value,
+                    sett = sett
+                )
+                val siteEarned = breakdown.siteBalances.firstOrNull { it.siteId == resolvedSite.id }?.totalAmount ?: 0.0
+                val cleanPaid = paidAmount.coerceIn(0.0, maxOf(siteEarned, paidAmount))
+                val isFullySettled = siteEarned > 0.0 && cleanPaid >= siteEarned
+                repository.setPreviousMonthSitePayment(
+                    monthKey = monthKey,
+                    siteId = resolvedSite.id,
+                    paidAmount = cleanPaid,
+                    isSettled = isFullySettled
+                )
+                val remaining = maxOf(0.0, siteEarned - cleanPaid)
+                _toastEvent.emit(
+                    when {
+                        isFullySettled -> "✅ ${resolvedSite.name}: पूरा भुगतान (₹${DateUtils.formatInr(cleanPaid)}) दर्ज"
+                        cleanPaid <= 0.0 -> "💼 ${resolvedSite.name} पूरा बाकी में जोड़ा गया"
+                        else -> "💵 ${resolvedSite.name}: ₹${DateUtils.formatInr(cleanPaid)} मिला • ₹${DateUtils.formatInr(remaining)} बाकी"
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _toastEvent.emit("⚠️ साइट भुगतान सेव नहीं हो सका")
             }
         }
     }
@@ -2022,36 +2127,52 @@ class HajiriViewModel(
             adv.mapNotNull { it.dateKey.takeIf { k -> k.length >= 7 }?.substring(0, 7) }
                 .filter { it < monthKey }
                 .forEach { candidateMonths.add(it) }
+            sett.monthPayments.keys.forEach { key ->
+                val extracted = extractMonthKeyFromPaymentKey(key)
+                if (extracted != null && extracted < monthKey) {
+                    candidateMonths.add(extracted)
+                }
+            }
 
             var cumulativeCarryForward = 0.0
             var pendingMonthsCount = 0
+            val pendingBySiteId = linkedMapOf<String, Double>()
             candidateMonths.forEach { priorMonth ->
-                val earned = calculateSingleMonthRawNet(priorMonth, att, ot, adv, sett)
-                val paid = if (priorMonth in sett.settledMonths) {
-                    earned
-                } else {
-                    (sett.monthPayments[priorMonth] ?: 0.0).coerceIn(0.0, earned)
-                }
-                val rem = maxOf(0.0, earned - paid)
-                if (rem > 0.01) {
-                    cumulativeCarryForward += rem
+                val bd = computePreviousMonthBreakdown(priorMonth, att, ot, adv, sett)
+                if (bd.remaining > 0.01) {
+                    cumulativeCarryForward += bd.remaining
                     pendingMonthsCount++
+                    bd.siteBalances.forEach { sb ->
+                        if (sb.remainingAmount > 0.01) {
+                            pendingBySiteId[sb.siteId] = (pendingBySiteId[sb.siteId] ?: 0.0) + sb.remainingAmount
+                        }
+                    }
                 }
+            }
+
+            val aggregatedSitePendingList = sitesList.mapIndexedNotNull { idx, site ->
+                val rem = pendingBySiteId[site.id] ?: 0.0
+                if (rem > 0.01) {
+                    com.example.hajiri.model.PreviousMonthSiteBalance(
+                        siteId = site.id,
+                        siteName = site.name,
+                        colorIndex = idx,
+                        remainingAmount = rem
+                    )
+                } else null
             }
 
             val prevYearMonth = targetYm?.minusMonths(1)
             val prevMonthKey = prevYearMonth?.toString() ?: ""
             val prevMonthTitle = if (prevYearMonth != null) DateUtils.formatHindiMonthYear(prevYearMonth) else ""
-            val prevEarnedBalance = if (prevMonthKey.isNotBlank()) {
-                calculateSingleMonthRawNet(prevMonthKey, att, ot, adv, sett)
-            } else 0.0
-            val prevPaidAmount = when {
-                prevMonthKey.isBlank() -> 0.0
-                prevMonthKey in sett.settledMonths -> prevEarnedBalance
-                else -> (sett.monthPayments[prevMonthKey] ?: 0.0).coerceIn(0.0, prevEarnedBalance)
-            }
-            val prevRemaining = maxOf(0.0, prevEarnedBalance - prevPaidAmount)
-            val isPrevSettled = prevMonthKey.isNotBlank() && prevEarnedBalance > 0.0 && prevRemaining <= 0.01
+            val prevBd = if (prevMonthKey.isNotBlank()) {
+                computePreviousMonthBreakdown(prevMonthKey, att, ot, adv, sett)
+            } else null
+
+            val prevEarnedBalance = prevBd?.earned ?: 0.0
+            val prevPaidAmount = prevBd?.paid ?: 0.0
+            val prevRemaining = prevBd?.remaining ?: 0.0
+            val isPrevSettled = prevBd?.isReceived ?: false
 
             val netTakeHome = maxOf(0.0, baseEarnings + otEarnings - totalAdv + cumulativeCarryForward)
             val workedDays = p + (h * 0.5f)
@@ -2082,7 +2203,207 @@ class HajiriViewModel(
                 netTakeHome = netTakeHome,
                 attendancePercentage = pct,
                 workedDays = workedDays,
-                siteBreakdowns = siteBreakdowns
+                siteBreakdowns = siteBreakdowns,
+                previousPendingSiteBalances = aggregatedSitePendingList
+            )
+        }
+
+        private data class MonthBalanceBreakdownResult(
+            val earned: Double,
+            val paid: Double,
+            val remaining: Double,
+            val isReceived: Boolean,
+            val siteBalances: List<com.example.hajiri.model.PreviousMonthSiteBalance>
+        )
+
+        private val MONTH_KEY_REGEX = Regex("""^\d{4}-\d{2}$""")
+
+        private fun extractMonthKeyFromPaymentKey(key: String): String? {
+            return when {
+                key.startsWith("due@") -> {
+                    val m = key.removePrefix("due@").take(7)
+                    m.takeIf { MONTH_KEY_REGEX.matches(it) }
+                }
+                key.length >= 7 -> {
+                    val m = key.take(7)
+                    m.takeIf { MONTH_KEY_REGEX.matches(it) && (key.length == 7 || key[7] == '@') }
+                }
+                else -> null
+            }
+        }
+
+        private fun computePreviousMonthBreakdown(
+            monthKey: String,
+            att: Map<String, AttendanceRecord>,
+            ot: Map<String, OvertimeRecord>,
+            adv: List<AdvanceRecord>,
+            sett: UserSettings
+        ): MonthBalanceBreakdownResult {
+            val sitesList = resolveSitesListStatic(sett)
+            val defaultSiteId = sitesList.firstOrNull { it.id == "default" }?.id ?: sitesList.first().id
+
+            fun resolveSid(rawId: String): String {
+                return if (rawId.isNotBlank() && sitesList.any { it.id == rawId }) rawId else defaultSiteId
+            }
+
+            val siteBaseMap = linkedMapOf<String, Double>()
+            val siteOtMap = linkedMapOf<String, Double>()
+            val siteAdvMap = linkedMapOf<String, Double>()
+            val manualDueMap = linkedMapOf<String, Double>()
+            sitesList.forEach {
+                siteBaseMap[it.id] = 0.0
+                siteOtMap[it.id] = 0.0
+                siteAdvMap[it.id] = 0.0
+                manualDueMap[it.id] = 0.0
+            }
+
+            att.forEach { (k, v) ->
+                if (k.startsWith(monthKey)) {
+                    val sid = resolveSid(v.siteId)
+                    val dayRate = perDayForSite(monthKey, sid, sett)
+                    when (v.status) {
+                        AttendanceStatus.PRESENT -> siteBaseMap[sid] = (siteBaseMap[sid] ?: 0.0) + dayRate
+                        AttendanceStatus.HALF -> siteBaseMap[sid] = (siteBaseMap[sid] ?: 0.0) + (dayRate / 2.0)
+                        else -> Unit
+                    }
+                }
+            }
+            ot.forEach { (k, rec) ->
+                if (k.startsWith(monthKey)) {
+                    val sid = resolveSid(rec.siteId)
+                    val earnedOt = rec.hours * otRateForSite(sid, sett)
+                    siteOtMap[sid] = (siteOtMap[sid] ?: 0.0) + earnedOt
+                }
+            }
+            adv.forEach {
+                if (it.dateKey.startsWith(monthKey)) {
+                    val sid = resolveSid(it.siteId)
+                    siteAdvMap[sid] = (siteAdvMap[sid] ?: 0.0) + it.amount
+                }
+            }
+
+            sett.monthPayments.forEach { (k, v) ->
+                if (k.startsWith("due@$monthKey@") && v > 0.0) {
+                    val sid = resolveSid(k.removePrefix("due@$monthKey@"))
+                    manualDueMap[sid] = (manualDueMap[sid] ?: 0.0) + v
+                }
+            }
+
+            val autoRawTotal = maxOf(
+                0.0,
+                siteBaseMap.values.sum() + siteOtMap.values.sum() - siteAdvMap.values.sum()
+            )
+            val siteAutoMap = sitesList.associate { s ->
+                s.id to maxOf(0.0, (siteBaseMap[s.id] ?: 0.0) + (siteOtMap[s.id] ?: 0.0) - (siteAdvMap[s.id] ?: 0.0))
+            }
+            val siteTotalsMap = sitesList.associate { s ->
+                s.id to ((siteAutoMap[s.id] ?: 0.0) + (manualDueMap[s.id] ?: 0.0))
+            }
+            val manualSum = manualDueMap.values.sum()
+            val totalEarned = autoRawTotal + manualSum
+
+            val isMonthSettled = monthKey in sett.settledMonths
+            val hasPerSitePaymentOverrides = !isMonthSettled && (
+                sett.settledMonths.any { it.startsWith("$monthKey@") } ||
+                    sett.monthPayments.keys.any { it.startsWith("$monthKey@") }
+                )
+
+            if (isMonthSettled) {
+                val siteRows = sitesList.mapIndexedNotNull { idx, site ->
+                    val autoEarn = siteAutoMap[site.id] ?: 0.0
+                    val manualAmt = manualDueMap[site.id] ?: 0.0
+                    val sTotal = autoEarn + manualAmt
+                    if (sTotal > 0.0) {
+                        com.example.hajiri.model.PreviousMonthSiteBalance(
+                            siteId = site.id,
+                            siteName = site.name,
+                            colorIndex = idx,
+                            autoEarnings = autoEarn,
+                            manualPendingAmount = manualAmt,
+                            totalAmount = sTotal,
+                            paidAmount = sTotal,
+                            remainingAmount = 0.0,
+                            isSettled = true
+                        )
+                    } else null
+                }
+                return MonthBalanceBreakdownResult(
+                    earned = totalEarned,
+                    paid = totalEarned,
+                    remaining = 0.0,
+                    isReceived = totalEarned > 0.0,
+                    siteBalances = siteRows
+                )
+            }
+
+            if (hasPerSitePaymentOverrides) {
+                val siteRows = sitesList.mapIndexedNotNull { idx, site ->
+                    val autoEarn = siteAutoMap[site.id] ?: 0.0
+                    val manualAmt = manualDueMap[site.id] ?: 0.0
+                    val sTotal = autoEarn + manualAmt
+                    if (sTotal > 0.0) {
+                        val spKey = "$monthKey@${site.id}"
+                        val isSiteSettled = spKey in sett.settledMonths
+                        val sPaid = if (isSiteSettled) sTotal else (sett.monthPayments[spKey] ?: 0.0).coerceIn(0.0, sTotal)
+                        val sRem = maxOf(0.0, sTotal - sPaid)
+                        com.example.hajiri.model.PreviousMonthSiteBalance(
+                            siteId = site.id,
+                            siteName = site.name,
+                            colorIndex = idx,
+                            autoEarnings = autoEarn,
+                            manualPendingAmount = manualAmt,
+                            totalAmount = sTotal,
+                            paidAmount = sPaid,
+                            remainingAmount = sRem,
+                            isSettled = sTotal > 0.0 && sRem <= 0.01
+                        )
+                    } else null
+                }
+                val sumEarned = siteRows.sumOf { it.totalAmount }
+                val sumPaid = siteRows.sumOf { it.paidAmount }
+                val sumRem = siteRows.sumOf { it.remainingAmount }
+                return MonthBalanceBreakdownResult(
+                    earned = sumEarned,
+                    paid = sumPaid,
+                    remaining = sumRem,
+                    isReceived = sumEarned > 0.0 && sumRem <= 0.01,
+                    siteBalances = siteRows
+                )
+            }
+
+            // Standard month-level partial or unpaid balance
+            val monthPaid = (sett.monthPayments[monthKey] ?: 0.0).coerceIn(0.0, totalEarned)
+            val monthRem = maxOf(0.0, totalEarned - monthPaid)
+            val sumSiteTotals = siteTotalsMap.values.sum()
+            val siteRows = sitesList.mapIndexedNotNull { idx, site ->
+                val autoEarn = siteAutoMap[site.id] ?: 0.0
+                val manualAmt = manualDueMap[site.id] ?: 0.0
+                val sTotal = autoEarn + manualAmt
+                if (sTotal > 0.0) {
+                    val sPaid = if (sumSiteTotals > 0.0 && monthPaid > 0.0) {
+                        ((sTotal / sumSiteTotals) * monthPaid).coerceIn(0.0, sTotal)
+                    } else 0.0
+                    val sRem = maxOf(0.0, sTotal - sPaid)
+                    com.example.hajiri.model.PreviousMonthSiteBalance(
+                        siteId = site.id,
+                        siteName = site.name,
+                        colorIndex = idx,
+                        autoEarnings = autoEarn,
+                        manualPendingAmount = manualAmt,
+                        totalAmount = sTotal,
+                        paidAmount = sPaid,
+                        remainingAmount = sRem,
+                        isSettled = sTotal > 0.0 && sRem <= 0.01
+                    )
+                } else null
+            }
+
+            return MonthBalanceBreakdownResult(
+                earned = totalEarned,
+                paid = monthPaid,
+                remaining = monthRem,
+                isReceived = totalEarned > 0.0 && monthRem <= 0.01,
+                siteBalances = siteRows
             )
         }
     }
