@@ -425,9 +425,14 @@ fun MainApp(
         }
 
         if (showAdvance) {
+            val sitesList = viewModel.resolveSitesList(settings)
             AddAdvanceDialog(
+                sites = sitesList,
+                initialSiteId = activeSite.id,
                 onDismiss = { viewModel.showAdvanceDialog.value = false },
-                onSave = { amt, reason, dateKey -> viewModel.addAdvance(amt, reason, dateKey) }
+                onSave = { amt, reason, dateKey, chosenSiteId ->
+                    viewModel.addAdvance(amt, reason, dateKey, siteId = chosenSiteId)
+                }
             )
         }
 

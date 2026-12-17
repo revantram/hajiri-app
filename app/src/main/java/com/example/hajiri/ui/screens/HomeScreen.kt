@@ -708,29 +708,56 @@ fun HomeScreen(
                                                     .size(9.dp)
                                                     .background(sColor, CircleShape)
                                             )
-                                            Text(
-                                                text = sb.siteName,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            Text(
-                                                text = "($siteSummaryText)",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = palette.textMuted,
-                                                maxLines = 1
-                                            )
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    Text(
+                                                        text = sb.siteName,
+                                                        fontSize = 12.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = palette.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    Text(
+                                                        text = "($siteSummaryText)",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = palette.textMuted,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                if (sb.advanceAmount > 0.0) {
+                                                    Text(
+                                                        text = "कमाई ₹${DateUtils.formatInr(sb.totalEarnings)} • एडवांस -₹${DateUtils.formatInr(sb.advanceAmount)}",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = palette.expenseRed,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                         }
-                                        Text(
-                                            text = "₹${DateUtils.formatInr(sb.totalEarnings)}",
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = sColor
-                                        )
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "₹${DateUtils.formatInr(sb.netEarnings)}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = sColor
+                                            )
+                                            if (sb.advanceAmount > 0.0) {
+                                                Text(
+                                                    text = "बाकी हिसाब",
+                                                    fontSize = 9.sp,
+                                                    color = palette.textMuted,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1048,8 +1075,12 @@ fun HomeScreen(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             monthAdvances.take(4).forEach { adv ->
+                                val advSite = viewModel.resolveSiteForRecord(adv.siteId, sites)
+                                val advSiteCol = siteColorForIndex(viewModel.siteColorIndexFor(adv.siteId, sites))
                                 AdvanceItemRow(
                                     advance = adv,
+                                    siteName = if (isMultiSite) advSite.name else null,
+                                    siteColor = advSiteCol,
                                     onDelete = { viewModel.deleteAdvance(adv.id) }
                                 )
                             }
@@ -1246,6 +1277,8 @@ fun StatCard(
 @Composable
 fun AdvanceItemRow(
     advance: com.example.hajiri.model.AdvanceRecord,
+    siteName: String? = null,
+    siteColor: Color = StatusGreen,
     onDelete: () -> Unit
 ) {
     val palette = LocalHajiriPalette.current
@@ -1259,12 +1292,35 @@ fun AdvanceItemRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = advance.reason.ifBlank { "एडवांस" },
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = advance.reason.ifBlank { "एडवांस" },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (!siteName.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = siteColor.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = siteName,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = siteColor,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
             val d = DateUtils.parseDateKey(advance.dateKey)
             Text(
                 text = if (d != null) "${d.dayOfMonth} ${DateUtils.HINDI_MONTHS[d.monthValue - 1]}" else advance.dateKey,
@@ -1282,7 +1338,7 @@ fun AdvanceItemRow(
             )
             IconButton(
                 onClick = onDelete,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(40.dp)
             ) {
                 Text(text = "🗑", fontSize = 16.sp)
             }

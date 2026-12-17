@@ -942,6 +942,98 @@ fun SettingsScreen(
             }
         }
 
+        // Shared Offline/Cloud Backup Transfer (Android <-> Web/iOS)
+        val exportBackupLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/json")
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val json = viewModel.exportBackupJson()
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: false
+                true
+            }.getOrDefault(false)
+            if (saved) {
+                viewModel.showMessage("✅ बैकअप फ़ाइल सेव हो गई")
+            } else {
+                viewModel.showMessage("⚠️ बैकअप फ़ाइल सेव नहीं हो सकी")
+            }
+        }
+
+        val importBackupLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.OpenDocument()
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val raw = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { inp ->
+                    inp.readBytes().toString(Charsets.UTF_8)
+                }
+            }.getOrNull()
+            if (raw.isNullOrBlank()) {
+                viewModel.showMessage("⚠️ बैकअप फ़ाइल पढ़ी नहीं जा सकी")
+            } else {
+                viewModel.importBackupJson(raw)
+            }
+        }
+
+        GlassCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "💾 डेटा बैकअप (Android ↔ Web/iOS)",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "एक ही Google अकाउंट से दोनों में लाइव सिंक होता है, या नीचे से साझा बैकअप फ़ाइल एक्सपोर्ट/इम्पोर्ट करें।",
+                    fontSize = 11.sp,
+                    color = palette.textMuted
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    LiquidGlassOutlinedButton(
+                        onClick = {
+                            exportBackupLauncher.launch("hajiri-backup-${DateUtils.toDateKey(java.time.LocalDate.now())}.json")
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_export_backup_btn")
+                    ) {
+                        Text(
+                            text = "⬇️ बैकअप सेव",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                    }
+                    LiquidGlassButton(
+                        onClick = {
+                            importBackupLauncher.launch(arrayOf("application/json", "*/*"))
+                        },
+                        containerColor = palette.accent,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_import_backup_btn")
+                    ) {
+                        Text(
+                            text = "⬆️ बैकअप लोड",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(124.dp))
     }
 }

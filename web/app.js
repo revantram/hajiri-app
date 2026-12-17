@@ -8,12 +8,21 @@
   const IDB_KEY = 'primary';
 
   const FIREBASE_DEFAULTS = {
+    apiKey: 'AIzaSyAQNwneEymxcbolY1_Lw8PnhD9y-JqA3zU',
+    appId: '1:478230294415:android:63a05a73ed5fa6e1b7a5fa',
     projectId: 'my-project-1561995505669',
     authDomain: 'my-project-1561995505669.firebaseapp.com',
     storageBucket: 'my-project-1561995505669.firebasestorage.app',
     messagingSenderId: '478230294415',
     databaseId: 'ai-studio-android-hajiriap-1cd30778-e1e8-4a2b-919b-0ee291516345'
   };
+
+  function getEffectiveFirebaseConfig() {
+    return {
+      apiKey: (state.firebaseWebConfig?.apiKey || '').trim() || FIREBASE_DEFAULTS.apiKey,
+      appId: (state.firebaseWebConfig?.appId || '').trim() || FIREBASE_DEFAULTS.appId
+    };
+  }
 
   const HINDI_MONTHS = [
     'जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून',
@@ -106,10 +115,10 @@
       version: 1,
       updatedAtMs: Date.now(),
       settings: {
-        salary: 18000,
-        dailyWage: 700,
+        salary: 0,
+        dailyWage: 0,
         wageMode: 'monthly',
-        otRate: 80,
+        otRate: 50,
         workDays: 26,
         themeStyle: 'oled_black',
         settledMonths: [],
@@ -120,9 +129,9 @@
             id: 'default',
             name: 'मुख्य काम',
             wageMode: 'monthly',
-            salary: 18000,
-            dailyWage: 700,
-            otRate: 80,
+            salary: 0,
+            dailyWage: 0,
+            otRate: 50,
             workDays: 26
           }
         ]
@@ -359,7 +368,8 @@
         leaveDays: 0,
         otHours: 0,
         baseEarnings: 0,
-        otEarnings: 0
+        otEarnings: 0,
+        advanceAmount: 0
       });
     });
 
@@ -399,15 +409,23 @@
 
     state.advances.forEach((item) => {
       if ((item.dateKey || '').startsWith(monthKey)) {
-        totalAdvance += Number(item.amount) || 0;
+        const amt = Number(item.amount) || 0;
+        totalAdvance += amt;
+        const [, acc] = accFor(item.siteId);
+        acc.advanceAmount += amt;
       }
     });
 
-    const siteBreakdowns = Array.from(siteMap.values()).map((acc) => ({
-      ...acc,
-      totalEarnings: acc.baseEarnings + acc.otEarnings,
-      workedDays: acc.presentDays + acc.halfDays * 0.5
-    }));
+    const siteBreakdowns = Array.from(siteMap.values()).map((acc) => {
+      const gross = acc.baseEarnings + acc.otEarnings;
+      return {
+        ...acc,
+        totalEarnings: gross,
+        advanceAmount: acc.advanceAmount,
+        netEarnings: Math.max(0, gross - acc.advanceAmount),
+        workedDays: acc.presentDays + acc.halfDays * 0.5
+      };
+    });
 
     const candidateMonths = new Set();
     for (let offset = 1; offset <= 24; offset++) {
@@ -695,9 +713,21 @@
     });
   }
 
-  // Modal: Add Advance
+  // Modal: Add Advance (with site selection for per-site deduction)
   function openAddAdvanceModal() {
+    const sites = resolveSitesList();
+    let selectedSiteId = getActiveSite().id;
+    const siteOptions = sites.map((s) => `
+      <option value="${escapeHtml(s.id)}" ${s.id === selectedSiteId ? 'selected' : ''}>${escapeHtml(s.name)}</option>
+    `).join('');
+
     openModal('💳 नया एडवांस / उधार', `
+      ${sites.length > 1 ? `
+        <div class="field-group">
+          <label class="field-label" for="adv-site">🏗️ किस साइट से पैसे लिए?</label>
+          <select id="adv-site" class="field-select">${siteOptions}</select>
+        </div>
+      ` : ''}
       <div class="field-group">
         <label class="field-label" for="adv-amt">राशि (₹) *</label>
         <input id="adv-amt" class="field-input" type="number" inputmode="decimal" placeholder="जैसे: 500">
@@ -712,6 +742,9 @@
       </div>
       <button type="button" class="btn-primary" id="adv-save-btn">एडवांस सेव करें</button>
     `, () => {
+      const advSiteEl = document.getElementById('adv-site');
+      if (advSiteEl) advSiteEl.onchange = () => { selectedSiteId = advSiteEl.value; };
+
       document.getElementById('adv-save-btn').onclick = () => {
         const amount = Number(document.getElementById('adv-amt').value);
         const dateKey = document.getElementById('adv-date').value || todayKey();
@@ -720,19 +753,22 @@
           showToast('सही राशि दर्ज करें');
           return;
         }
+        const matched = matchSite(selectedSiteId, state.settings);
         const item = {
           id: makeId('adv'),
           amount,
           reason,
           dateKey,
-          siteId: getActiveSite().id,
+          siteId: matched.id,
           createdAtMs: Date.now()
         };
         commit((s) => {
           s.advances.unshift(item);
         }, () => syncSaveAdvance(item));
         closeModal();
-        showToast('✅ एडवांस सेव हो गया');
+        showToast(sites.length > 1
+          ? `💳 ₹${formatInr(amount)} (${matched.name}) एडवांस सेव ✓`
+          : '✅ एडवांस सेव हो गया');
       };
     });
   }
@@ -855,16 +891,16 @@
       </div>
       <div class="field-group" id="sf-sal-wrap" style="${mode === 'monthly' ? '' : 'display:none;'}">
         <label class="field-label" for="sf-salary">मासिक वेतन (₹)</label>
-        <input id="sf-salary" class="field-input" type="number" inputmode="decimal" value="${existing?.salary ?? 18000}">
+        <input id="sf-salary" class="field-input" type="number" inputmode="decimal" value="${existing?.salary ?? 0}">
       </div>
       <div class="field-group" id="sf-daily-wrap" style="${mode === 'daily' ? '' : 'display:none;'}">
         <label class="field-label" for="sf-daily">रोज़ाना दिहाड़ी (₹)</label>
-        <input id="sf-daily" class="field-input" type="number" inputmode="decimal" value="${existing?.dailyWage ?? 700}">
+        <input id="sf-daily" class="field-input" type="number" inputmode="decimal" value="${existing?.dailyWage ?? 0}">
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div class="field-group">
           <label class="field-label" for="sf-ot">ओवरटाइम ₹/घंटा</label>
-          <input id="sf-ot" class="field-input" type="number" inputmode="decimal" value="${existing?.otRate ?? 80}">
+          <input id="sf-ot" class="field-input" type="number" inputmode="decimal" value="${existing?.otRate ?? 50}">
         </div>
         <div class="field-group">
           <label class="field-label" for="sf-wd">महीने के दिन</label>
@@ -981,7 +1017,7 @@
     const header = document.getElementById('app-header');
     const syncLabel = firebaseRuntime.connected
       ? '☁️ सिंक चालू'
-      : (isOnline ? 'ऑफ़लाइन-रेडी' : 'ऑफ़लाइन मोड');
+      : (isOnline ? '🔵 Google सिंक' : 'ऑफ़लाइन मोड');
     header.innerHTML = `
       <div class="brand-row">
         <div class="brand-icon"><img src="./icons/apple-touch-icon.png" alt="Hajiri"></div>
@@ -989,13 +1025,18 @@
       </div>
       <div class="header-actions">
         <button type="button" class="pill-btn" id="header-sync-pill" aria-label="सिंक स्थिति">
-          <span class="status-dot ${isOnline ? '' : 'offline'}"></span>
+          <span class="status-dot ${firebaseRuntime.connected ? '' : 'offline'}"></span>
           <span>${syncLabel}</span>
         </button>
       </div>
     `;
     document.getElementById('header-sync-pill').onclick = () => {
-      commit((s) => { s.ui.tab = 'settings'; });
+      if (!firebaseRuntime.connected && isOnline) {
+        const cfg = getEffectiveFirebaseConfig();
+        connectFirebaseWeb(cfg.apiKey, cfg.appId, true);
+      } else {
+        commit((s) => { s.ui.tab = 'settings'; });
+      }
     };
   }
 
@@ -1180,7 +1221,7 @@
         ${isMultiSite ? `
           <div class="glass-subcard" style="margin-bottom:10px;">
             <div class="section-sub" style="margin-bottom:6px;font-weight:800;">साइटवार कमाई और हाजिरी</div>
-            <div class="item-list" style="gap:6px;">
+            <div class="item-list" style="gap:8px;">
               ${homeStats.siteBreakdowns.map((sb) => {
                 const col = siteColor(sb.colorIndex);
                 const tags = [
@@ -1188,14 +1229,22 @@
                   sb.absentDays ? `${sb.absentDays}A` : '',
                   sb.halfDays ? `${sb.halfDays}½` : ''
                 ].filter(Boolean).join(' • ') || '0 दिन';
+                const advSubtitle = sb.advanceAmount > 0
+                  ? `<div class="row-meta">कमाई ₹${formatInr(sb.totalEarnings)} • एडवांस -₹${formatInr(sb.advanceAmount)}</div>`
+                  : '';
                 return `
                   <div class="section-row">
-                    <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-                      <span class="site-dot" style="background:${col};"></span>
-                      <span style="font-size:12.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(sb.siteName)}</span>
-                      <span class="section-sub">(${tags})</span>
+                    <div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
+                      <span class="site-dot" style="background:${col};flex-shrink:0;"></span>
+                      <div style="min-width:0;">
+                        <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                          <span style="font-size:12.5px;font-weight:800;">${escapeHtml(sb.siteName)}</span>
+                          <span class="section-sub">(${tags})</span>
+                        </div>
+                        ${advSubtitle}
+                      </div>
                     </div>
-                    <strong style="font-size:13px;color:${col};">₹${formatInr(sb.totalEarnings)}</strong>
+                    <strong style="font-size:13.5px;color:${col};">₹${formatInr(sb.netEarnings)}</strong>
                   </div>
                 `;
               }).join('')}
@@ -1259,18 +1308,25 @@
         </div>
         ${monthAdvances.length === 0 ? `<div class="section-sub">इस महीने कोई एडवांस दर्ज नहीं है</div>` : `
           <div class="item-list">
-            ${monthAdvances.slice(0, 4).map((adv) => `
-              <div class="list-row">
-                <div class="row-main">
-                  <div class="row-title">${escapeHtml(adv.reason || 'एडवांस')}</div>
-                  <div class="row-meta">${formatHindiDate(adv.dateKey)}</div>
+            ${monthAdvances.slice(0, 6).map((adv) => {
+              const advSite = matchSite(adv.siteId, state.settings);
+              const advCol = siteColor(siteColorIndex(advSite.id, sites));
+              return `
+                <div class="list-row">
+                  <div class="row-main">
+                    <div class="row-title">${escapeHtml(adv.reason || 'एडवांस')}</div>
+                    <div class="row-meta" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span>${formatHindiDate(adv.dateKey)}</span>
+                      ${isMultiSite ? `<span class="badge-accent" style="color:${advCol};background:${advCol}22;padding:2px 7px;font-size:10.5px;">🏗️ ${escapeHtml(advSite.name)}</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="row-actions">
+                    <strong style="color:var(--expense-red);">-₹${formatInr(adv.amount)}</strong>
+                    <button type="button" class="mini-icon-btn" data-del-adv="${escapeHtml(adv.id)}" aria-label="हटाएं">🗑️</button>
+                  </div>
                 </div>
-                <div class="row-actions">
-                  <strong style="color:var(--expense-red);">-₹${formatInr(adv.amount)}</strong>
-                  <button type="button" class="mini-icon-btn" data-del-adv="${escapeHtml(adv.id)}" aria-label="हटाएं">🗑️</button>
-                </div>
-              </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         `}
       </div>
@@ -1684,6 +1740,19 @@
     }
     const maxTrend = Math.max(1, ...trends.map((t) => t.days));
 
+    const siteReportLines = st.siteBreakdowns.length > 1
+      ? [
+          '━━━━━━━━━━━━━━━━━',
+          '🏗️ साइटवार हिसाब:',
+          ...st.siteBreakdowns.map((sb) => {
+            const advTxt = sb.advanceAmount > 0
+              ? ` (कुल ₹${formatInr(sb.totalEarnings)} - ₹${formatInr(sb.advanceAmount)} एडवांस)`
+              : '';
+            return `• ${sb.siteName}: ${sb.workedDays} दिन — ₹${formatInr(sb.netEarnings)}${advTxt}`;
+          })
+        ]
+      : [];
+
     const summaryText = [
       `📋 हाजिरी रिपोर्ट — ${formatHindiMonthYear(mKey)}`,
       `हाजिर: ${st.presentDays} | गैरहाजिर: ${st.absentDays} | आधा दिन: ${st.halfDays}`,
@@ -1691,6 +1760,7 @@
       `कुल कमाई: ₹${formatInr(st.baseEarnings + st.otEarnings)}`,
       `एडवांस कटौती: -₹${formatInr(st.totalAdvance)}`,
       st.carryForwardAdded > 0 ? `पिछला बाकी: +₹${formatInr(st.carryForwardAdded)}` : null,
+      ...siteReportLines,
       `हाथ में आएगा: ₹${formatInr(st.netTakeHome)}`
     ].filter(Boolean).join('\n');
 
@@ -1723,6 +1793,25 @@
             <div class="stat-label">उपस्थिति</div>
           </div>
         </div>
+        ${st.siteBreakdowns.length > 1 ? `
+          <div class="glass-subcard" style="margin-top:12px;">
+            <div class="section-sub" style="margin-bottom:6px;font-weight:800;">🏗️ साइटवार कमाई (एडवांस कटौती बाद)</div>
+            <div class="item-list" style="gap:6px;">
+              ${st.siteBreakdowns.map((sb) => {
+                const col = siteColor(sb.colorIndex);
+                return `
+                  <div class="section-row">
+                    <div>
+                      <strong style="font-size:12.5px;color:${col};">${escapeHtml(sb.siteName)}</strong>
+                      <span class="section-sub"> • ${sb.workedDays} दिन${sb.advanceAmount > 0 ? ` • -₹${formatInr(sb.advanceAmount)} एडवांस` : ''}</span>
+                    </div>
+                    <strong style="font-size:13px;">₹${formatInr(sb.netEarnings)}</strong>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        ` : ''}
         <div class="divider"></div>
         <div class="section-row">
           <span class="section-sub">हाथ में कुल सैलरी</span>
@@ -1834,26 +1923,33 @@
 
       <div class="glass-card">
         <div class="section-row" style="margin-bottom:6px;">
-          <span class="section-title">☁️ Android क्लाउड सिंक (Firebase)</span>
-          <span class="badge-accent">${firebaseRuntime.connected ? 'जुड़ा हुआ' : 'वैकल्पिक'}</span>
+          <span class="section-title">☁️ Android & Web/iOS लाइव सिंक</span>
+          <span class="badge-accent">${firebaseRuntime.connected ? '✅ जुड़ा हुआ' : '1-Tap सिंक'}</span>
         </div>
         <div class="section-sub" style="margin-bottom:10px;">
-          प्रोजेक्ट: <strong>${FIREBASE_DEFAULTS.projectId}</strong><br>
-          Android ऐप से लाइव सिंक के लिए Firebase Console से Web App की <code>apiKey</code> और <code>appId</code> डालकर Google से लॉगिन करें:
+          ${firebaseRuntime.user
+            ? `अकाउंट: <strong>${escapeHtml(firebaseRuntime.user.email || firebaseRuntime.user.displayName || 'Google')}</strong><br>Android और Web/iOS डेटा अब अपने आप एक जैसा रहेगा।`
+            : 'Android ऐप वाला ही Google अकाउंट चुनकर लॉगिन करें — दोनों का पूरा डेटा (हाजिरी, साइट, एडवांस, खर्च, लेनदेन) तुरंत एक हो जाएगा।'}
         </div>
-        <div class="field-group">
-          <label class="field-label" for="fb-apikey">Firebase Web API Key</label>
-          <input id="fb-apikey" class="field-input" type="text" placeholder="AIza..." value="${escapeHtml(state.firebaseWebConfig.apiKey || '')}">
-        </div>
-        <div class="field-group">
-          <label class="field-label" for="fb-appid">Firebase Web App ID</label>
-          <input id="fb-appid" class="field-input" type="text" placeholder="1:478230294415:web:..." value="${escapeHtml(state.firebaseWebConfig.appId || '')}">
-        </div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
           <button type="button" class="btn-primary" id="fb-connect-btn" style="flex:2;">
-            ${firebaseRuntime.user ? `साइन आउट (${escapeHtml(firebaseRuntime.user.email || 'Google')})` : 'Google से सिंक चालू करें'}
+            ${firebaseRuntime.user ? `साइन आउट (${escapeHtml(firebaseRuntime.user.email || 'Google')})` : '🔵 Google से लॉगिन व सिंक करें'}
           </button>
+          ${firebaseRuntime.user ? `<button type="button" class="btn-secondary" id="fb-push-local-btn" style="flex:1;">⬆️ बैकअप भेजें</button>` : ''}
         </div>
+        <details>
+          <summary style="font-size:12px;color:var(--text-secondary);cursor:pointer;padding:4px 0;">उन्नत Firebase सेटिंग (स्वयं प्रोजेक्ट हेतु)</summary>
+          <div style="margin-top:8px;">
+            <div class="field-group">
+              <label class="field-label" for="fb-apikey">Firebase Web API Key</label>
+              <input id="fb-apikey" class="field-input" type="text" placeholder="AIza..." value="${escapeHtml(state.firebaseWebConfig.apiKey || FIREBASE_DEFAULTS.apiKey)}">
+            </div>
+            <div class="field-group" style="margin-bottom:0;">
+              <label class="field-label" for="fb-appid">Firebase Web App ID</label>
+              <input id="fb-appid" class="field-input" type="text" placeholder="1:478230294415:web:..." value="${escapeHtml(state.firebaseWebConfig.appId || FIREBASE_DEFAULTS.appId)}">
+            </div>
+          </div>
+        </details>
       </div>
     `;
 
@@ -1897,7 +1993,8 @@
     });
     document.getElementById('open-ios-guide-btn').onclick = openIosGuideModal;
     document.getElementById('export-json-btn').onclick = () => {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const payload = buildExportBackupPayload();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -1918,11 +2015,26 @@
         applyTheme(state.settings.themeStyle);
         await persistState(state);
         render();
+        if (firebaseRuntime.connected) {
+          await syncRestoreAllToCloud();
+        }
         showToast('✅ बैकअप रीस्टोर हो गया');
       } catch (_) {
         showToast('⚠️ बैकअप फाइल सही नहीं है');
       }
     };
+    const pushBtn = document.getElementById('fb-push-local-btn');
+    if (pushBtn) {
+      pushBtn.onclick = async () => {
+        try {
+          await syncRestoreAllToCloud();
+          showToast('☁️ लोकल डेटा क्लाउड में भेज दिया गया ✓');
+        } catch (err) {
+          console.error(err);
+          showToast('⚠️ क्लाउड अपलोड नहीं हो सका');
+        }
+      };
+    }
     document.getElementById('fb-connect-btn').onclick = async () => {
       if (firebaseRuntime.user && firebaseRuntime.auth) {
         await firebaseRuntime.signOut();
@@ -1930,27 +2042,39 @@
         render();
         return;
       }
-      const apiKey = document.getElementById('fb-apikey').value.trim();
-      const appId = document.getElementById('fb-appid').value.trim();
-      if (!apiKey || !appId) {
-        showToast('कृपया Firebase Web API Key और App ID भरें');
-        return;
-      }
+      const apiKey = (document.getElementById('fb-apikey')?.value || '').trim() || FIREBASE_DEFAULTS.apiKey;
+      const appId = (document.getElementById('fb-appid')?.value || '').trim() || FIREBASE_DEFAULTS.appId;
       commit((s) => { s.firebaseWebConfig = { apiKey, appId }; });
-      await connectFirebaseWeb(apiKey, appId);
+      await connectFirebaseWeb(apiKey, appId, true);
     };
   }
 
-  // Optional Non-Destructive Firebase Web SDK Sync (matches firestore.rules exactly)
-  async function connectFirebaseWeb(apiKey, appId) {
+  function buildExportBackupPayload() {
+    return {
+      version: 1,
+      exportedAtMs: Date.now(),
+      settings: state.settings,
+      attendance: state.attendance,
+      overtime: state.overtime,
+      advances: state.advances,
+      expenses: state.expenses,
+      transactions: state.transactions
+    };
+  }
+
+  // Firebase Web SDK Sync (matches Android HajiriRepository.kt & firestore.rules 1:1)
+  async function connectFirebaseWeb(apiKey, appId, interactive = false) {
     if (!navigator.onLine) {
-      showToast('ऑफ़लाइन होने के कारण सिंक बाद में होगा');
+      if (interactive) showToast('ऑफ़लाइन होने के कारण सिंक बाद में होगा');
       return;
     }
     try {
       const [
         { initializeApp, getApps },
-        { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged },
+        {
+          getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+          getRedirectResult, signOut, onAuthStateChanged
+        },
         {
           initializeFirestore, persistentLocalCache, doc, collection,
           onSnapshot, setDoc, deleteDoc, serverTimestamp, getDoc
@@ -1971,11 +2095,19 @@
       });
 
       const auth = getAuth(app);
-      const db = initializeFirestore(
-        app,
-        { localCache: persistentLocalCache() },
-        FIREBASE_DEFAULTS.databaseId
-      );
+      let db = firebaseRuntime.db;
+      if (!db) {
+        try {
+          db = initializeFirestore(
+            app,
+            { localCache: persistentLocalCache() },
+            FIREBASE_DEFAULTS.databaseId
+          );
+        } catch (_) {
+          const { getFirestore } = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js');
+          db = getFirestore(app, FIREBASE_DEFAULTS.databaseId);
+        }
+      }
 
       firebaseRuntime.auth = auth;
       firebaseRuntime.db = db;
@@ -1988,21 +2120,84 @@
       };
       firebaseRuntime.helpers = { doc, collection, setDoc, deleteDoc, serverTimestamp, getDoc };
 
-      onAuthStateChanged(auth, (user) => {
-        firebaseRuntime.user = user;
-        firebaseRuntime.connected = !!user;
-        if (user) startFirestoreListeners(user.uid);
-        render();
-      });
+      if (!firebaseRuntime.authListenerAttached) {
+        firebaseRuntime.authListenerAttached = true;
+        onAuthStateChanged(auth, async (user) => {
+          firebaseRuntime.user = user;
+          firebaseRuntime.connected = !!user;
+          if (user) {
+            await ensureUserProfileAndSeed(user).catch(() => {});
+            startFirestoreListeners(user.uid);
+          } else {
+            firebaseRuntime.unsubs.forEach((u) => u());
+            firebaseRuntime.unsubs = [];
+          }
+          render();
+        });
+      }
 
-      if (!auth.currentUser) {
+      await getRedirectResult(auth).catch(() => null);
+
+      if (interactive && !auth.currentUser) {
         const provider = new GoogleAuthProvider();
-        await signInWithPopup(auth, provider);
-        showToast('✅ Google क्लाउड सिंक चालू हो गया');
+        provider.setCustomParameters({ prompt: 'select_account' });
+        try {
+          await signInWithPopup(auth, provider);
+          showToast('✅ Google क्लाउड सिंक चालू हो गया');
+        } catch (authErr) {
+          const code = authErr?.code || '';
+          if (
+            code === 'auth/popup-blocked' ||
+            code === 'auth/operation-not-supported-in-this-environment' ||
+            code === 'auth/cancelled-popup-request'
+          ) {
+            await signInWithRedirect(auth, provider);
+            return;
+          }
+          if (code === 'auth/unauthorized-domain') {
+            showToast('⚠️ Firebase Console में revantram.github.io को Authorized Domain में जोड़ें');
+            return;
+          }
+          throw authErr;
+        }
       }
     } catch (err) {
       console.error(err);
-      showToast('⚠️ Firebase सिंक शुरू नहीं हो सका — ऑफ़लाइन डेटा सुरक्षित है');
+      if (interactive) {
+        showToast('⚠️ Firebase सिंक शुरू नहीं हो सका — ऑफ़लाइन डेटा सुरक्षित है');
+      }
+    }
+  }
+
+  async function ensureUserProfileAndSeed(user) {
+    if (!user || !firebaseRuntime.db || !firebaseRuntime.helpers) return;
+    const { db, helpers } = firebaseRuntime;
+    const profileRef = helpers.doc(db, 'users', user.uid);
+    const profileSnap = await helpers.getDoc(profileRef);
+    if (!profileSnap.exists()) {
+      await helpers.setDoc(profileRef, {
+        userId: user.uid,
+        name: (user.displayName || 'हाजिरी यूजर').slice(0, 100),
+        email: (user.email || '').slice(0, 150),
+        phone: '',
+        createdAt: helpers.serverTimestamp(),
+        updatedAt: helpers.serverTimestamp()
+      });
+    }
+    const settingsSnap = await helpers.getDoc(helpers.doc(db, 'users', user.uid, 'settings', 'default'));
+    if (!settingsSnap.exists()) {
+      const hasOfflineData =
+        Object.keys(state.attendance).length > 0 ||
+        Object.keys(state.overtime).length > 0 ||
+        state.advances.length > 0 ||
+        state.expenses.length > 0 ||
+        state.transactions.length > 0 ||
+        (state.settings.sites && state.settings.sites.length > 1) ||
+        state.settings.salary > 0 ||
+        state.settings.dailyWage > 0;
+      if (hasOfflineData) {
+        await syncRestoreAllToCloud();
+      }
     }
   }
 
@@ -2022,40 +2217,59 @@
     });
 
     const uAtt = onSnapshot(collection(db, 'users', uid, 'attendance'), (snap) => {
-      const merged = { ...state.attendance };
-      snap.forEach((d) => { merged[d.id] = d.data(); });
-      state.attendance = merged;
+      const next = {};
+      snap.forEach((d) => { next[d.id] = d.data(); });
+      state.attendance = next;
       persistState(state);
       render();
     });
 
     const uOt = onSnapshot(collection(db, 'users', uid, 'overtime'), (snap) => {
-      const merged = { ...state.overtime };
-      snap.forEach((d) => { merged[d.id] = { dateKey: d.id, ...d.data() }; });
-      state.overtime = merged;
+      const next = {};
+      snap.forEach((d) => { next[d.id] = { dateKey: d.id, ...d.data() }; });
+      state.overtime = next;
       persistState(state);
       render();
     });
 
+    const sortByDateDesc = (a, b) => {
+      const cmp = (b.dateKey || '').localeCompare(a.dateKey || '');
+      if (cmp !== 0) return cmp;
+      const bSec = b.createdAt?.seconds ?? Math.floor((b.createdAtMs || 0) / 1000);
+      const aSec = a.createdAt?.seconds ?? Math.floor((a.createdAtMs || 0) / 1000);
+      return bSec - aSec;
+    };
+
     const uAdv = onSnapshot(collection(db, 'users', uid, 'advances'), (snap) => {
-      state.advances = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      state.advances = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortByDateDesc);
       persistState(state);
       render();
     });
 
     const uExp = onSnapshot(collection(db, 'users', uid, 'expenses'), (snap) => {
-      state.expenses = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      state.expenses = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortByDateDesc);
       persistState(state);
       render();
     });
 
     const uTx = onSnapshot(collection(db, 'users', uid, 'transactions'), (snap) => {
-      state.transactions = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      state.transactions = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort(sortByDateDesc);
       persistState(state);
       render();
     });
 
     firebaseRuntime.unsubs.push(uSett, uAtt, uOt, uAdv, uExp, uTx);
+  }
+
+  async function syncRestoreAllToCloud() {
+    if (!firebaseRuntime.connected || !firebaseRuntime.user) return;
+    await syncSaveSettings();
+    const tasks = [];
+    Object.keys(state.attendance).forEach((dk) => tasks.push(syncSaveDay(dk)));
+    state.advances.forEach((adv) => tasks.push(syncSaveAdvance(adv)));
+    state.expenses.forEach((exp) => tasks.push(syncSaveExpense(exp)));
+    state.transactions.forEach((tx) => tasks.push(syncSaveTransaction(tx)));
+    await Promise.all(tasks);
   }
 
   async function upsertWithCreatedAt(ref, payload) {
@@ -2073,16 +2287,16 @@
     const ref = helpers.doc(db, 'users', user.uid, 'settings', 'default');
     const s = state.settings;
     await upsertWithCreatedAt(ref, {
-      salary: s.salary,
-      dailyWage: s.dailyWage,
-      wageMode: s.wageMode,
-      otRate: s.otRate,
-      workDays: s.workDays,
-      themeStyle: s.themeStyle,
-      settledMonths: s.settledMonths,
-      monthPayments: s.monthPayments,
-      activeSiteId: s.activeSiteId,
-      sites: s.sites
+      salary: Number(s.salary) || 0,
+      dailyWage: Number(s.dailyWage) || 0,
+      wageMode: s.wageMode || 'monthly',
+      otRate: Number(s.otRate) || 0,
+      workDays: Math.min(31, Math.max(1, Math.round(Number(s.workDays) || 26))),
+      themeStyle: s.themeStyle || 'oled_black',
+      settledMonths: Array.isArray(s.settledMonths) ? s.settledMonths : [],
+      monthPayments: s.monthPayments || {},
+      activeSiteId: s.activeSiteId || 'default',
+      sites: resolveSitesList(s)
     });
   }
 
@@ -2100,7 +2314,7 @@
     const ot = state.overtime[dateKey];
     const otRef = helpers.doc(db, 'users', user.uid, 'overtime', dateKey);
     if (ot && ot.hours > 0) {
-      await upsertWithCreatedAt(otRef, { hours: ot.hours, siteId: ot.siteId || 'default' });
+      await upsertWithCreatedAt(otRef, { hours: Number(ot.hours), siteId: ot.siteId || 'default' });
     } else {
       await helpers.deleteDoc(otRef).catch(() => {});
     }
@@ -2119,7 +2333,10 @@
     if (!firebaseRuntime.connected || !firebaseRuntime.user) return;
     const { db, user, helpers } = firebaseRuntime;
     await upsertWithCreatedAt(helpers.doc(db, 'users', user.uid, 'advances', item.id), {
-      amount: item.amount, reason: item.reason, dateKey: item.dateKey, siteId: item.siteId || 'default'
+      amount: Number(item.amount),
+      reason: item.reason || 'एडवांस',
+      dateKey: item.dateKey,
+      siteId: item.siteId || 'default'
     });
   }
 
@@ -2127,7 +2344,11 @@
     if (!firebaseRuntime.connected || !firebaseRuntime.user) return;
     const { db, user, helpers } = firebaseRuntime;
     await upsertWithCreatedAt(helpers.doc(db, 'users', user.uid, 'expenses', item.id), {
-      amount: item.amount, category: item.category, note: item.note || '', dateKey: item.dateKey, siteId: item.siteId || 'default'
+      amount: Number(item.amount),
+      category: item.category,
+      note: item.note || '',
+      dateKey: item.dateKey,
+      siteId: item.siteId || 'default'
     });
   }
 
@@ -2135,7 +2356,11 @@
     if (!firebaseRuntime.connected || !firebaseRuntime.user) return;
     const { db, user, helpers } = firebaseRuntime;
     await upsertWithCreatedAt(helpers.doc(db, 'users', user.uid, 'transactions', item.id), {
-      personName: item.personName, amount: item.amount, type: item.type, dateKey: item.dateKey, note: item.note || ''
+      personName: item.personName,
+      amount: Number(item.amount),
+      type: item.type,
+      dateKey: item.dateKey,
+      note: item.note || ''
     });
   }
 
@@ -2173,11 +2398,19 @@
       });
     }
 
-    window.addEventListener('online', () => { isOnline = true; renderHeader(); });
+    window.addEventListener('online', () => {
+      isOnline = true;
+      renderHeader();
+      if (!firebaseRuntime.connected) {
+        const cfg = getEffectiveFirebaseConfig();
+        connectFirebaseWeb(cfg.apiKey, cfg.appId, false);
+      }
+    });
     window.addEventListener('offline', () => { isOnline = false; renderHeader(); });
 
-    if (state.firebaseWebConfig?.apiKey && state.firebaseWebConfig?.appId && navigator.onLine) {
-      connectFirebaseWeb(state.firebaseWebConfig.apiKey, state.firebaseWebConfig.appId);
+    if (navigator.onLine) {
+      const cfg = getEffectiveFirebaseConfig();
+      connectFirebaseWeb(cfg.apiKey, cfg.appId, false);
     }
   }
 

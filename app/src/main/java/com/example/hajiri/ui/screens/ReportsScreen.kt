@@ -288,15 +288,25 @@ fun ReportsScreen(
                                                 .size(8.dp)
                                                 .background(sColor, CircleShape)
                                         )
-                                        Text(
-                                            text = "${sb.siteName} ($daysLabel)",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.textPrimary
-                                        )
+                                        Column {
+                                            Text(
+                                                text = "${sb.siteName} ($daysLabel)",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textPrimary
+                                            )
+                                            if (sb.advanceAmount > 0.0) {
+                                                Text(
+                                                    text = "कमाई ₹${DateUtils.formatInr(sb.totalEarnings)} - ₹${DateUtils.formatInr(sb.advanceAmount)} एडवांस",
+                                                    fontSize = 10.sp,
+                                                    color = palette.expenseRed,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                        }
                                     }
                                     Text(
-                                        text = "₹${DateUtils.formatInr(sb.totalEarnings)}",
+                                        text = "₹${DateUtils.formatInr(sb.netEarnings)}",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = sColor

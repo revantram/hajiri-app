@@ -1014,6 +1014,169 @@ class HajiriRepository(
         }
     }
 
+    suspend fun restoreBackupData(
+        newSettings: UserSettings,
+        newAttendance: Map<String, AttendanceRecord>,
+        newOvertime: Map<String, OvertimeRecord>,
+        newAdvances: List<AdvanceRecord>,
+        newExpenses: List<ExpenseRecord>,
+        newTransactions: List<TransactionRecord>
+    ) {
+        val uid = requireUserId()
+        val userRef = userDoc(uid)
+        try {
+            saveSitesAndActiveSite(newSettings.sites.ifEmpty {
+                listOf(
+                    WorkSite(
+                        id = "default",
+                        name = "मुख्य काम",
+                        wageMode = newSettings.wageMode,
+                        salary = newSettings.salary,
+                        dailyWage = newSettings.dailyWage,
+                        otRate = newSettings.otRate,
+                        workDays = newSettings.workDays
+                    )
+                )
+            }, newSettings.activeSiteId)
+            saveThemeStyle(AppThemeStyle.fromId(newSettings.themeStyle))
+
+            // Restore month settlements & payments
+            val settingsRef = userRef.collection("settings").document(SETTINGS_DOC_ID)
+            val cleanSettled = newSettings.settledMonths.distinct().takeLast(120)
+            val cleanPayments = newSettings.monthPayments.entries
+                .filter { it.value > 0.0 }
+                .sortedBy { it.key }
+                .takeLast(120)
+                .associate { it.key to it.value.coerceIn(0.0, 100000000.0) }
+            settingsRef.update(
+                mapOf(
+                    "settledMonths" to cleanSettled,
+                    "monthPayments" to cleanPayments,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            newAttendance.forEach { (dateKey, rec) ->
+                if (Regex("""^\d{4}-\d{2}-\d{2}$""").matches(dateKey)) {
+                    setAttendance(dateKey, rec.status, rec.note, rec.siteId)
+                }
+            }
+            newOvertime.forEach { (dateKey, rec) ->
+                if (Regex("""^\d{4}-\d{2}-\d{2}$""").matches(dateKey) && rec.hours > 0.0) {
+                    setOvertime(dateKey, rec.hours.toFloat(), rec.siteId)
+                }
+            }
+            newAdvances.forEach { adv ->
+                if (adv.amount > 0.0 && Regex("""^\d{4}-\d{2}-\d{2}$""").matches(adv.dateKey)) {
+                    val safeId = adv.id.takeIf { Regex("""^[a-zA-Z0-9_\-]+$""").matches(it) }
+                    val docRef = if (safeId != null) {
+                        userRef.collection("advances").document(safeId)
+                    } else {
+                        userRef.collection("advances").document()
+                    }
+                    val snap = docRef.get().await()
+                    val cleanSite = adv.siteId.trim().take(64)
+                    if (!snap.exists()) {
+                        val payload = mutableMapOf<String, Any>(
+                            "amount" to adv.amount.coerceIn(0.01, 10000000.0),
+                            "reason" to adv.reason.trim().take(200),
+                            "dateKey" to adv.dateKey,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (cleanSite.isNotBlank()) payload["siteId"] = cleanSite
+                        docRef.set(payload).await()
+                    } else {
+                        val updates = mutableMapOf<String, Any>(
+                            "amount" to adv.amount.coerceIn(0.01, 10000000.0),
+                            "reason" to adv.reason.trim().take(200),
+                            "dateKey" to adv.dateKey,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (cleanSite.isNotBlank()) updates["siteId"] = cleanSite
+                        docRef.update(updates).await()
+                    }
+                }
+            }
+            newExpenses.forEach { exp ->
+                if (exp.amount > 0.0 && Regex("""^\d{4}-\d{2}-\d{2}$""").matches(exp.dateKey)) {
+                    val safeId = exp.id.takeIf { Regex("""^[a-zA-Z0-9_\-]+$""").matches(it) }
+                    val docRef = if (safeId != null) {
+                        userRef.collection("expenses").document(safeId)
+                    } else {
+                        userRef.collection("expenses").document()
+                    }
+                    val snap = docRef.get().await()
+                    val cat = ExpenseCategory.fromId(exp.category).id
+                    val cleanSite = exp.siteId.trim().take(64)
+                    if (!snap.exists()) {
+                        val payload = mutableMapOf<String, Any>(
+                            "amount" to exp.amount.coerceIn(0.01, 10000000.0),
+                            "category" to cat,
+                            "note" to exp.note.trim().take(200),
+                            "dateKey" to exp.dateKey,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (cleanSite.isNotBlank()) payload["siteId"] = cleanSite
+                        docRef.set(payload).await()
+                    } else {
+                        val updates = mutableMapOf<String, Any>(
+                            "amount" to exp.amount.coerceIn(0.01, 10000000.0),
+                            "category" to cat,
+                            "note" to exp.note.trim().take(200),
+                            "dateKey" to exp.dateKey,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (cleanSite.isNotBlank()) updates["siteId"] = cleanSite
+                        docRef.update(updates).await()
+                    }
+                }
+            }
+            newTransactions.forEach { tx ->
+                if (tx.personName.isNotBlank() && tx.amount > 0.0 && Regex("""^\d{4}-\d{2}-\d{2}$""").matches(tx.dateKey)) {
+                    val safeId = tx.id.takeIf { Regex("""^[a-zA-Z0-9_\-]+$""").matches(it) }
+                    val docRef = if (safeId != null) {
+                        userRef.collection("transactions").document(safeId)
+                    } else {
+                        userRef.collection("transactions").document()
+                    }
+                    val snap = docRef.get().await()
+                    val txType = TransactionType.fromId(tx.type).id
+                    if (!snap.exists()) {
+                        docRef.set(
+                            mapOf(
+                                "personName" to tx.personName.trim().take(100),
+                                "amount" to tx.amount.coerceIn(0.01, 10000000.0),
+                                "type" to txType,
+                                "dateKey" to tx.dateKey,
+                                "note" to tx.note.trim().take(250),
+                                "createdAt" to FieldValue.serverTimestamp(),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    } else {
+                        docRef.update(
+                            mapOf(
+                                "personName" to tx.personName.trim().take(100),
+                                "amount" to tx.amount.coerceIn(0.01, 10000000.0),
+                                "type" to txType,
+                                "dateKey" to tx.dateKey,
+                                "note" to tx.note.trim().take(250),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, userRef.path)
+            throw e
+        }
+    }
+
     private fun logFlowFirestoreErrorIfSignedIn(
         error: Throwable,
         userId: String,

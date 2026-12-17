@@ -859,13 +859,22 @@ fun WorkDaysDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddAdvanceDialog(
+    sites: List<WorkSite> = emptyList(),
+    initialSiteId: String = "default",
     onDismiss: () -> Unit,
-    onSave: (amount: Double, reason: String, dateKey: String) -> Unit
+    onSave: (amount: Double, reason: String, dateKey: String, siteId: String) -> Unit
 ) {
     val palette = LocalHajiriPalette.current
     var amountText by remember { mutableStateOf("") }
     var reasonText by remember { mutableStateOf("") }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var selectedSiteId by remember(initialSiteId, sites) {
+        mutableStateOf(
+            sites.firstOrNull { it.id == initialSiteId }?.id
+                ?: sites.firstOrNull()?.id
+                ?: initialSiteId
+        )
+    }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val selectedDateKey = DateUtils.toDateKey(selectedDate)
@@ -977,6 +986,59 @@ fun AddAdvanceDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
+                if (sites.size > 1) {
+                    Text(
+                        text = "🏗️ किस साइट से पैसे लिए?",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textSecondary
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("advance_site_selector"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sites.forEachIndexed { idx, site ->
+                            val isSelected = site.id == selectedSiteId
+                            val sColor = siteColorForIndex(idx)
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (isSelected) sColor.copy(alpha = 0.22f) else palette.segmentedTrackBg,
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.6.dp else 1.dp,
+                                    color = if (isSelected) sColor else palette.glassBorderMid
+                                ),
+                                modifier = Modifier
+                                    .clickable { selectedSiteId = site.id }
+                                    .testTag("advance_site_chip_${site.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(sColor, CircleShape)
+                                    )
+                                    Text(
+                                        text = if (isSelected) "✓ ${site.name}" else site.name,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (isSelected) palette.textPrimary else palette.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+
                 OutlinedTextField(
                     value = reasonText,
                     onValueChange = { reasonText = it },
@@ -1006,7 +1068,12 @@ fun AddAdvanceDialog(
                         onClick = {
                             val amt = amountText.toDoubleOrNull() ?: 0.0
                             if (amt > 0.0) {
-                                onSave(amt, reasonText.ifBlank { "एडवांस" }, selectedDateKey)
+                                onSave(
+                                    amt,
+                                    reasonText.ifBlank { "एडवांस" },
+                                    selectedDateKey,
+                                    selectedSiteId
+                                )
                             }
                         },
                         containerColor = palette.accent,

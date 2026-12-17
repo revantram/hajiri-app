@@ -229,7 +229,7 @@ class HajiriViewModel(
     private val _updateRepoSlug = MutableStateFlow(AppUpdateChecker.DEFAULT_GITHUB_REPO)
     val updateRepoSlug: StateFlow<String> = _updateRepoSlug.asStateFlow()
 
-    private val _installedVersionName = MutableStateFlow("1.16")
+    private val _installedVersionName = MutableStateFlow("1.17")
     val installedVersionName: StateFlow<String> = _installedVersionName.asStateFlow()
 
     private val _updateCheckState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
@@ -792,7 +792,12 @@ class HajiriViewModel(
         )
     }
 
-    fun addAdvance(amount: Double, reason: String, dateKey: String = todayKey) {
+    fun addAdvance(
+        amount: Double,
+        reason: String,
+        dateKey: String = todayKey,
+        siteId: String? = null
+    ) {
         viewModelScope.launch {
             if (amount <= 0.0) {
                 _toastEvent.emit("⚠️ रकम डालें")
@@ -800,9 +805,17 @@ class HajiriViewModel(
             }
             val safeDateKey = dateKey.takeIf { DateUtils.parseDateKey(it) != null } ?: todayKey
             try {
-                val activeSiteId = settings.value.activeSiteId.ifBlank { "default" }
-                repository.addAdvance(amount, reason, safeDateKey, siteId = activeSiteId)
-                _toastEvent.emit("💳 ₹${DateUtils.formatInr(amount)} एडवांस दर्ज")
+                val sites = resolveSitesList(settings.value)
+                val targetSiteId = siteId?.takeIf { id -> sites.any { it.id == id } }
+                    ?: settings.value.activeSiteId.ifBlank { "default" }
+                val targetSiteName = sites.firstOrNull { it.id == targetSiteId }?.name.orEmpty()
+                repository.addAdvance(amount, reason, safeDateKey, siteId = targetSiteId)
+                val msg = if (sites.size > 1 && targetSiteName.isNotBlank()) {
+                    "💳 ₹${DateUtils.formatInr(amount)} ($targetSiteName) एडवांस दर्ज"
+                } else {
+                    "💳 ₹${DateUtils.formatInr(amount)} एडवांस दर्ज"
+                }
+                _toastEvent.emit(msg)
                 showAdvanceDialog.value = false
             } catch (e: CancellationException) {
                 throw e
@@ -1006,6 +1019,250 @@ class HajiriViewModel(
         }
     }
 
+    fun exportBackupJson(): String {
+        val sett = settings.value
+        val sites = resolveSitesList(sett)
+        val root = org.json.JSONObject()
+        root.put("version", 1)
+        root.put("updatedAtMs", System.currentTimeMillis())
+
+        val settJson = org.json.JSONObject().apply {
+            put("salary", sett.salary)
+            put("dailyWage", sett.dailyWage)
+            put("wageMode", sett.wageMode)
+            put("otRate", sett.otRate)
+            put("workDays", sett.workDays)
+            put("themeStyle", sett.themeStyle)
+            put("activeSiteId", sett.activeSiteId)
+            put("settledMonths", org.json.JSONArray(sett.settledMonths))
+            put("monthPayments", org.json.JSONObject().apply {
+                sett.monthPayments.forEach { (k, v) -> put(k, v) }
+            })
+            put("sites", org.json.JSONArray().apply {
+                sites.forEach { site ->
+                    put(org.json.JSONObject().apply {
+                        put("id", site.id)
+                        put("name", site.name)
+                        put("wageMode", site.wageMode)
+                        put("salary", site.salary)
+                        put("dailyWage", site.dailyWage)
+                        put("otRate", site.otRate)
+                        put("workDays", site.workDays)
+                    })
+                }
+            })
+        }
+        root.put("settings", settJson)
+
+        root.put("attendance", org.json.JSONObject().apply {
+            attendance.value.forEach { (dk, rec) ->
+                put(dk, org.json.JSONObject().apply {
+                    put("status", rec.status.id)
+                    put("note", rec.note)
+                    put("siteId", rec.siteId.ifBlank { "default" })
+                })
+            }
+        })
+
+        root.put("overtime", org.json.JSONObject().apply {
+            overtimeRecords.value.forEach { (dk, rec) ->
+                put(dk, org.json.JSONObject().apply {
+                    put("dateKey", dk)
+                    put("hours", rec.hours)
+                    put("siteId", rec.siteId.ifBlank { "default" })
+                })
+            }
+        })
+
+        root.put("advances", org.json.JSONArray().apply {
+            advances.value.forEach { adv ->
+                put(org.json.JSONObject().apply {
+                    put("id", adv.id)
+                    put("amount", adv.amount)
+                    put("reason", adv.reason)
+                    put("dateKey", adv.dateKey)
+                    put("siteId", adv.siteId.ifBlank { "default" })
+                })
+            }
+        })
+
+        root.put("expenses", org.json.JSONArray().apply {
+            expenses.value.forEach { exp ->
+                put(org.json.JSONObject().apply {
+                    put("id", exp.id)
+                    put("amount", exp.amount)
+                    put("category", exp.category)
+                    put("note", exp.note)
+                    put("dateKey", exp.dateKey)
+                    put("siteId", exp.siteId.ifBlank { "default" })
+                })
+            }
+        })
+
+        root.put("transactions", org.json.JSONArray().apply {
+            transactions.value.forEach { tx ->
+                put(org.json.JSONObject().apply {
+                    put("id", tx.id)
+                    put("personName", tx.personName)
+                    put("amount", tx.amount)
+                    put("type", tx.type)
+                    put("dateKey", tx.dateKey)
+                    put("note", tx.note)
+                })
+            }
+        })
+        return root.toString(2)
+    }
+
+    fun importBackupJson(rawJson: String) {
+        viewModelScope.launch {
+            try {
+                val root = org.json.JSONObject(rawJson)
+                val sj = root.optJSONObject("settings") ?: org.json.JSONObject()
+
+                val parsedSites = mutableListOf<WorkSite>()
+                val sitesArr = sj.optJSONArray("sites")
+                if (sitesArr != null) {
+                    for (i in 0 until sitesArr.length()) {
+                        val o = sitesArr.optJSONObject(i) ?: continue
+                        parsedSites.add(
+                            WorkSite(
+                                id = o.optString("id", "default").ifBlank { "default" },
+                                name = o.optString("name", "मुख्य काम").ifBlank { "मुख्य काम" },
+                                wageMode = WageMode.fromId(o.optString("wageMode")).id,
+                                salary = o.optDouble("salary", 0.0),
+                                dailyWage = o.optDouble("dailyWage", 0.0),
+                                otRate = o.optDouble("otRate", 50.0),
+                                workDays = o.optInt("workDays", 26).coerceIn(1, 31)
+                            )
+                        )
+                    }
+                }
+                val settledList = mutableListOf<String>()
+                val settledArr = sj.optJSONArray("settledMonths")
+                if (settledArr != null) {
+                    for (i in 0 until settledArr.length()) {
+                        val mk = settledArr.optString(i).trim()
+                        if (mk.isNotBlank()) settledList.add(mk)
+                    }
+                }
+                val paymentsMap = mutableMapOf<String, Double>()
+                val payObj = sj.optJSONObject("monthPayments")
+                if (payObj != null) {
+                    payObj.keys().forEach { k ->
+                        val v = payObj.optDouble(k, 0.0)
+                        if (v > 0.0) paymentsMap[k] = v
+                    }
+                }
+                val parsedSettings = UserSettings(
+                    salary = sj.optDouble("salary", 0.0),
+                    dailyWage = sj.optDouble("dailyWage", 0.0),
+                    wageMode = WageMode.fromId(sj.optString("wageMode")).id,
+                    otRate = sj.optDouble("otRate", 50.0),
+                    workDays = sj.optInt("workDays", 26).coerceIn(1, 31),
+                    themeStyle = AppThemeStyle.fromId(sj.optString("themeStyle")).id,
+                    settledMonths = settledList,
+                    monthPayments = paymentsMap,
+                    activeSiteId = sj.optString("activeSiteId", "default").ifBlank { "default" },
+                    sites = parsedSites
+                )
+
+                val parsedAttendance = mutableMapOf<String, AttendanceRecord>()
+                val attObj = root.optJSONObject("attendance")
+                attObj?.keys()?.forEach { dk ->
+                    val o = attObj.optJSONObject(dk) ?: return@forEach
+                    val st = AttendanceStatus.fromId(o.optString("status")) ?: AttendanceStatus.PRESENT
+                    parsedAttendance[dk] = AttendanceRecord(
+                        status = st,
+                        note = o.optString("note", ""),
+                        siteId = o.optString("siteId", "")
+                    )
+                }
+
+                val parsedOvertime = mutableMapOf<String, OvertimeRecord>()
+                val otObj = root.optJSONObject("overtime")
+                otObj?.keys()?.forEach { dk ->
+                    val o = otObj.optJSONObject(dk) ?: return@forEach
+                    val hrs = o.optDouble("hours", 0.0)
+                    if (hrs > 0.0) {
+                        parsedOvertime[dk] = OvertimeRecord(
+                            dateKey = dk,
+                            hours = hrs,
+                            siteId = o.optString("siteId", "")
+                        )
+                    }
+                }
+
+                val parsedAdvances = mutableListOf<AdvanceRecord>()
+                val advArr = root.optJSONArray("advances")
+                if (advArr != null) {
+                    for (i in 0 until advArr.length()) {
+                        val o = advArr.optJSONObject(i) ?: continue
+                        parsedAdvances.add(
+                            AdvanceRecord(
+                                id = o.optString("id", ""),
+                                amount = o.optDouble("amount", 0.0),
+                                reason = o.optString("reason", "एडवांस"),
+                                dateKey = o.optString("dateKey", ""),
+                                siteId = o.optString("siteId", "")
+                            )
+                        )
+                    }
+                }
+
+                val parsedExpenses = mutableListOf<ExpenseRecord>()
+                val expArr = root.optJSONArray("expenses")
+                if (expArr != null) {
+                    for (i in 0 until expArr.length()) {
+                        val o = expArr.optJSONObject(i) ?: continue
+                        parsedExpenses.add(
+                            ExpenseRecord(
+                                id = o.optString("id", ""),
+                                amount = o.optDouble("amount", 0.0),
+                                category = ExpenseCategory.fromId(o.optString("category")).id,
+                                note = o.optString("note", ""),
+                                dateKey = o.optString("dateKey", ""),
+                                siteId = o.optString("siteId", "")
+                            )
+                        )
+                    }
+                }
+
+                val parsedTransactions = mutableListOf<TransactionRecord>()
+                val txArr = root.optJSONArray("transactions")
+                if (txArr != null) {
+                    for (i in 0 until txArr.length()) {
+                        val o = txArr.optJSONObject(i) ?: continue
+                        parsedTransactions.add(
+                            TransactionRecord(
+                                id = o.optString("id", ""),
+                                personName = o.optString("personName", ""),
+                                amount = o.optDouble("amount", 0.0),
+                                type = TransactionType.fromId(o.optString("type")).id,
+                                dateKey = o.optString("dateKey", ""),
+                                note = o.optString("note", "")
+                            )
+                        )
+                    }
+                }
+
+                repository.restoreBackupData(
+                    newSettings = parsedSettings,
+                    newAttendance = parsedAttendance,
+                    newOvertime = parsedOvertime,
+                    newAdvances = parsedAdvances,
+                    newExpenses = parsedExpenses,
+                    newTransactions = parsedTransactions
+                )
+                _toastEvent.emit("✅ बैकअप डेटा सफलतापूर्वक लोड हो गया!")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _toastEvent.emit("⚠️ बैकअप फ़ाइल सही नहीं है")
+            }
+        }
+    }
+
     fun clearAllData() {
         viewModelScope.launch {
             try {
@@ -1059,7 +1316,10 @@ class HajiriViewModel(
                     } else {
                         sb.workedDays.toString()
                     }
-                    append("• ${sb.siteName}: $daysLabel दिन — ₹${DateUtils.formatInr(sb.totalEarnings)}\n")
+                    val advSuffix = if (sb.advanceAmount > 0.0) {
+                        " (कुल ₹${DateUtils.formatInr(sb.totalEarnings)} - ₹${DateUtils.formatInr(sb.advanceAmount)} एडवांस)"
+                    } else ""
+                    append("• ${sb.siteName}: $daysLabel दिन — ₹${DateUtils.formatInr(sb.netEarnings)}$advSuffix\n")
                 }
             }
             append("━━━━━━━━━━━━━━━━━\n")
@@ -1648,6 +1908,7 @@ class HajiriViewModel(
                 var otHours = 0f
                 var baseEarnings = 0.0
                 var otEarnings = 0.0
+                var advance = 0.0
             }
 
             val siteAccMap = linkedMapOf<String, SiteMutableAcc>().apply {
@@ -1715,11 +1976,14 @@ class HajiriViewModel(
             adv.forEach {
                 if (it.dateKey.startsWith(monthKey)) {
                     totalAdv += it.amount
+                    val (_, siteAcc) = accFor(it.siteId)
+                    siteAcc.advance += it.amount
                 }
             }
 
             val siteBreakdowns = sitesList.mapIndexed { idx, site ->
                 val acc = siteAccMap[site.id] ?: SiteMutableAcc()
+                val grossSiteEarnings = acc.baseEarnings + acc.otEarnings
                 SiteMonthlyBreakdown(
                     siteId = site.id,
                     siteName = site.name,
@@ -1731,7 +1995,9 @@ class HajiriViewModel(
                     otHours = acc.otHours,
                     baseEarnings = acc.baseEarnings,
                     otEarnings = acc.otEarnings,
-                    totalEarnings = acc.baseEarnings + acc.otEarnings,
+                    totalEarnings = grossSiteEarnings,
+                    advanceAmount = acc.advance,
+                    netEarnings = maxOf(0.0, grossSiteEarnings - acc.advance),
                     workedDays = acc.p + (acc.h * 0.5f)
                 )
             }

@@ -282,9 +282,14 @@ class HajiriViewModelCalculationTest {
 
         assertEquals(2, bd1After.presentDays)
         assertEquals(1500.0, bd1After.totalEarnings, 0.01)
+        assertEquals(0.0, bd1After.advanceAmount, 0.01)
+        assertEquals(1500.0, bd1After.netEarnings, 0.01)
+
         assertEquals(1, bd2After.presentDays)
         assertEquals(1, bd2After.halfDays)
         assertEquals(1550.0, bd2After.totalEarnings, 0.01)
+        assertEquals(500.0, bd2After.advanceAmount, 0.01)
+        assertEquals(1050.0, bd2After.netEarnings, 0.01)
 
         // Grand combined totals: 1500 + 1350 = 2850 base, 200 OT, 500 advance -> 2550 take-home
         assertEquals(2850.0, statsCombined.baseEarnings, 0.01)
