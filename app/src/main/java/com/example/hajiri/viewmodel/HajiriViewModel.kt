@@ -231,7 +231,7 @@ class HajiriViewModel(
     private val _updateRepoSlug = MutableStateFlow(AppUpdateChecker.DEFAULT_GITHUB_REPO)
     val updateRepoSlug: StateFlow<String> = _updateRepoSlug.asStateFlow()
 
-    private val _installedVersionName = MutableStateFlow("1.18")
+    private val _installedVersionName = MutableStateFlow("1.19")
     val installedVersionName: StateFlow<String> = _installedVersionName.asStateFlow()
 
     private val _updateCheckState = MutableStateFlow<UpdateCheckState>(UpdateCheckState.Idle)
@@ -1319,8 +1319,19 @@ class HajiriViewModel(
                     } else {
                         sb.workedDays.toString()
                     }
-                    val advSuffix = if (sb.advanceAmount > 0.0) {
-                        " (कुल ₹${DateUtils.formatInr(sb.totalEarnings)} - ₹${DateUtils.formatInr(sb.advanceAmount)} एडवांस)"
+                    val detailParts = buildList {
+                        if (sb.advanceAmount > 0.0 || sb.previousPendingAmount > 0.0) {
+                            add("कमाई ₹${DateUtils.formatInr(sb.totalEarnings)}")
+                        }
+                        if (sb.advanceAmount > 0.0) {
+                            add("-₹${DateUtils.formatInr(sb.advanceAmount)} एडवांस")
+                        }
+                        if (sb.previousPendingAmount > 0.0) {
+                            add("+₹${DateUtils.formatInr(sb.previousPendingAmount)} पिछला बाकी")
+                        }
+                    }
+                    val advSuffix = if (detailParts.isNotEmpty()) {
+                        " (${detailParts.joinToString(" • ")})"
                     } else ""
                     append("• ${sb.siteName}: $daysLabel दिन — ₹${DateUtils.formatInr(sb.netEarnings)}$advSuffix\n")
                 }
@@ -2086,30 +2097,6 @@ class HajiriViewModel(
                 }
             }
 
-            val siteBreakdowns = sitesList.mapIndexed { idx, site ->
-                val acc = siteAccMap[site.id] ?: SiteMutableAcc()
-                val grossSiteEarnings = acc.baseEarnings + acc.otEarnings
-                SiteMonthlyBreakdown(
-                    siteId = site.id,
-                    siteName = site.name,
-                    colorIndex = idx,
-                    presentDays = acc.p,
-                    absentDays = acc.a,
-                    halfDays = acc.h,
-                    leaveDays = acc.l,
-                    otHours = acc.otHours,
-                    baseEarnings = acc.baseEarnings,
-                    otEarnings = acc.otEarnings,
-                    totalEarnings = grossSiteEarnings,
-                    advanceAmount = acc.advance,
-                    netEarnings = maxOf(0.0, grossSiteEarnings - acc.advance),
-                    workedDays = acc.p + (acc.h * 0.5f)
-                )
-            }
-
-            val perDayRate = perDayForSite(monthKey, sett.activeSiteId, sett)
-            val effectiveWorkDays = effectiveWorkDaysFor(monthKey, sett.activeSiteId, sett)
-
             // Cumulative unpaid balance chain across all prior months (< monthKey)
             val targetYm = runCatching { YearMonth.parse(monthKey) }.getOrNull()
             val candidateMonths = mutableSetOf<String>()
@@ -2149,6 +2136,32 @@ class HajiriViewModel(
                     }
                 }
             }
+
+            val siteBreakdowns = sitesList.mapIndexed { idx, site ->
+                val acc = siteAccMap[site.id] ?: SiteMutableAcc()
+                val grossSiteEarnings = acc.baseEarnings + acc.otEarnings
+                val sitePrevPending = pendingBySiteId[site.id] ?: 0.0
+                SiteMonthlyBreakdown(
+                    siteId = site.id,
+                    siteName = site.name,
+                    colorIndex = idx,
+                    presentDays = acc.p,
+                    absentDays = acc.a,
+                    halfDays = acc.h,
+                    leaveDays = acc.l,
+                    otHours = acc.otHours,
+                    baseEarnings = acc.baseEarnings,
+                    otEarnings = acc.otEarnings,
+                    totalEarnings = grossSiteEarnings,
+                    advanceAmount = acc.advance,
+                    previousPendingAmount = sitePrevPending,
+                    netEarnings = maxOf(0.0, grossSiteEarnings - acc.advance + sitePrevPending),
+                    workedDays = acc.p + (acc.h * 0.5f)
+                )
+            }
+
+            val perDayRate = perDayForSite(monthKey, sett.activeSiteId, sett)
+            val effectiveWorkDays = effectiveWorkDaysFor(monthKey, sett.activeSiteId, sett)
 
             val aggregatedSitePendingList = sitesList.mapIndexedNotNull { idx, site ->
                 val rem = pendingBySiteId[site.id] ?: 0.0

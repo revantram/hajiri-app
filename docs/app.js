@@ -574,17 +574,6 @@
       }
     });
 
-    const siteBreakdowns = Array.from(siteMap.values()).map((acc) => {
-      const gross = acc.baseEarnings + acc.otEarnings;
-      return {
-        ...acc,
-        totalEarnings: gross,
-        advanceAmount: acc.advanceAmount,
-        netEarnings: Math.max(0, gross - acc.advanceAmount),
-        workedDays: acc.presentDays + acc.halfDays * 0.5
-      };
-    });
-
     const candidateMonths = new Set();
     for (let offset = 1; offset <= 24; offset++) {
       candidateMonths.add(shiftMonthKey(monthKey, -offset));
@@ -618,6 +607,19 @@
           }
         });
       }
+    });
+
+    const siteBreakdowns = Array.from(siteMap.values()).map((acc) => {
+      const gross = acc.baseEarnings + acc.otEarnings;
+      const sitePrevPending = pendingBySite.get(acc.siteId) || 0;
+      return {
+        ...acc,
+        totalEarnings: gross,
+        advanceAmount: acc.advanceAmount,
+        previousPendingAmount: sitePrevPending,
+        netEarnings: Math.max(0, gross - acc.advanceAmount + sitePrevPending),
+        workedDays: acc.presentDays + acc.halfDays * 0.5
+      };
     });
 
     const previousPendingSiteBalances = sitesList.map((s, idx) => {
@@ -1575,7 +1577,10 @@
                   sb.halfDays ? `${sb.halfDays}½` : ''
                 ].filter(Boolean).join(' • ') || '0 दिन';
                 const advSubtitle = sb.advanceAmount > 0
-                  ? `<div class="row-meta">कमाई ₹${formatInr(sb.totalEarnings)} • एडवांस -₹${formatInr(sb.advanceAmount)}</div>`
+                  ? `<div class="row-meta" style="color:var(--expense-red);">कमाई ₹${formatInr(sb.totalEarnings)} • एडवांस -₹${formatInr(sb.advanceAmount)}</div>`
+                  : '';
+                const prevSubtitle = sb.previousPendingAmount > 0
+                  ? `<div class="row-meta" style="color:var(--amber);font-weight:700;">${sb.advanceAmount <= 0 && sb.totalEarnings > 0 ? `कमाई ₹${formatInr(sb.totalEarnings)} • पिछला बाकी +₹${formatInr(sb.previousPendingAmount)}` : `💼 पिछला बाकी +₹${formatInr(sb.previousPendingAmount)} जुड़ा`}</div>`
                   : '';
                 return `
                   <div class="section-row">
@@ -1587,9 +1592,13 @@
                           <span class="section-sub">(${tags})</span>
                         </div>
                         ${advSubtitle}
+                        ${prevSubtitle}
                       </div>
                     </div>
-                    <strong style="font-size:13.5px;color:${col};">₹${formatInr(sb.netEarnings)}</strong>
+                    <div style="text-align:right;">
+                      <strong style="font-size:13.5px;color:${col};">₹${formatInr(sb.netEarnings)}</strong>
+                      ${(sb.advanceAmount > 0 || sb.previousPendingAmount > 0) ? '<div class="row-meta">बाकी हिसाब</div>' : ''}
+                    </div>
                   </div>
                 `;
               }).join('')}
@@ -1603,7 +1612,7 @@
         </div>
         ${homeStats.carryForwardAdded > 0 ? `
           <div class="section-row" style="margin-top:6px;">
-            <span class="section-sub">💼 पिछला बाकी (${escapeHtml(homeStats.previousMonthTitle)})</span>
+            <span class="section-sub">${homeStats.previousMonthsPendingCount > 1 ? `💼 पिछला बाकी (${homeStats.previousMonthsPendingCount} माह)` : `💼 पिछला बाकी (${escapeHtml(homeStats.previousMonthTitle)})`}</span>
             <strong style="color:var(--amber);">+₹${formatInr(homeStats.carryForwardAdded)}</strong>
           </div>
         ` : ''}
@@ -2109,9 +2118,17 @@
           '━━━━━━━━━━━━━━━━━',
           '🏗️ साइटवार हिसाब:',
           ...st.siteBreakdowns.map((sb) => {
-            const advTxt = sb.advanceAmount > 0
-              ? ` (कुल ₹${formatInr(sb.totalEarnings)} - ₹${formatInr(sb.advanceAmount)} एडवांस)`
-              : '';
+            const parts = [];
+            if (sb.advanceAmount > 0 || sb.previousPendingAmount > 0) {
+              parts.push(`कमाई ₹${formatInr(sb.totalEarnings)}`);
+            }
+            if (sb.advanceAmount > 0) {
+              parts.push(`-₹${formatInr(sb.advanceAmount)} एडवांस`);
+            }
+            if (sb.previousPendingAmount > 0) {
+              parts.push(`+₹${formatInr(sb.previousPendingAmount)} पिछला बाकी`);
+            }
+            const advTxt = parts.length > 0 ? ` (${parts.join(' • ')})` : '';
             return `• ${sb.siteName}: ${sb.workedDays} दिन — ₹${formatInr(sb.netEarnings)}${advTxt}`;
           })
         ]
@@ -2164,7 +2181,7 @@
         </div>
         ${st.siteBreakdowns.length > 1 ? `
           <div class="glass-subcard" style="margin-top:12px;">
-            <div class="section-sub" style="margin-bottom:6px;font-weight:800;">🏗️ साइटवार कमाई (एडवांस कटौती बाद)</div>
+            <div class="section-sub" style="margin-bottom:6px;font-weight:800;">🏗️ साइटवार कमाई (एडवांस व पिछला बाकी सहित)</div>
             <div class="item-list" style="gap:6px;">
               ${st.siteBreakdowns.map((sb) => {
                 const col = siteColor(sb.colorIndex);
@@ -2172,7 +2189,7 @@
                   <div class="section-row">
                     <div>
                       <strong style="font-size:12.5px;color:${col};">${escapeHtml(sb.siteName)}</strong>
-                      <span class="section-sub"> • ${sb.workedDays} दिन${sb.advanceAmount > 0 ? ` • -₹${formatInr(sb.advanceAmount)} एडवांस` : ''}</span>
+                      <span class="section-sub"> • ${sb.workedDays} दिन${sb.advanceAmount > 0 ? ` • -₹${formatInr(sb.advanceAmount)} एडवांस` : ''}${sb.previousPendingAmount > 0 ? ` • +₹${formatInr(sb.previousPendingAmount)} पिछला बाकी` : ''}</span>
                     </div>
                     <strong style="font-size:13px;">₹${formatInr(sb.netEarnings)}</strong>
                   </div>

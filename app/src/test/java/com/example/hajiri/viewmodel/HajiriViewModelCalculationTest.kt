@@ -355,4 +355,73 @@ class HajiriViewModelCalculationTest {
         // Oct base 600 + 3500 carry-forward = 4100
         assertEquals(4100.0, stats.netTakeHome, 0.01)
     }
+
+    @Test
+    fun calculateMonthlyStats_siteBreakdownsIncludePreviousPendingForEachSite() {
+        val butati = WorkSite(
+            id = "butati",
+            name = "बुटाटी / संजय भाटी",
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 600.0,
+            otRate = 80.0,
+            workDays = 26
+        )
+        val kuchera = WorkSite(
+            id = "kuchera",
+            name = "कुचेरा / जयपाल भाटी",
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 600.0,
+            otRate = 80.0,
+            workDays = 26
+        )
+
+        // Nov 2026: 4 days at butati = 2400 unpaid previous balance
+        // Dec 2026: 8 days at butati (4800) - 3000 advance + 2400 prev pending = 4200
+        // Dec 2026: 2 days at kuchera (1200) - 1200 advance + 0 prev pending = 0
+        val attendance = buildMap {
+            for (d in 1..4) {
+                put(String.format("2026-11-%02d", d), AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "butati"))
+            }
+            for (d in 1..8) {
+                put(String.format("2026-12-%02d", d), AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "butati"))
+            }
+            for (d in 9..10) {
+                put(String.format("2026-12-%02d", d), AttendanceRecord(status = AttendanceStatus.PRESENT, siteId = "kuchera"))
+            }
+        }
+        val advances = listOf(
+            AdvanceRecord(id = "a1", amount = 3000.0, dateKey = "2026-12-05", siteId = "butati"),
+            AdvanceRecord(id = "a2", amount = 1200.0, dateKey = "2026-12-10", siteId = "kuchera")
+        )
+        val settings = UserSettings(
+            wageMode = WageMode.DAILY.id,
+            dailyWage = 600.0,
+            otRate = 80.0,
+            activeSiteId = "butati",
+            sites = listOf(butati, kuchera)
+        )
+
+        val stats = HajiriViewModel.calculateMonthlyStats(
+            monthKey = "2026-12",
+            att = attendance,
+            ot = emptyMap(),
+            adv = advances,
+            sett = settings
+        )
+
+        val butatiBd = stats.siteBreakdowns.first { it.siteId == "butati" }
+        val kucheraBd = stats.siteBreakdowns.first { it.siteId == "kuchera" }
+
+        assertEquals(4800.0, butatiBd.totalEarnings, 0.01)
+        assertEquals(3000.0, butatiBd.advanceAmount, 0.01)
+        assertEquals(2400.0, butatiBd.previousPendingAmount, 0.01)
+        assertEquals(4200.0, butatiBd.netEarnings, 0.01)
+
+        assertEquals(1200.0, kucheraBd.totalEarnings, 0.01)
+        assertEquals(1200.0, kucheraBd.advanceAmount, 0.01)
+        assertEquals(0.0, kucheraBd.previousPendingAmount, 0.01)
+        assertEquals(0.0, kucheraBd.netEarnings, 0.01)
+
+        assertEquals(4200.0, stats.netTakeHome, 0.01)
+    }
 }

@@ -134,6 +134,7 @@ data class SiteMonthlyBreakdown(
     val otEarnings: Double = 0.0,
     val totalEarnings: Double = 0.0,
     val advanceAmount: Double = 0.0,
+    val previousPendingAmount: Double = 0.0,
     val netEarnings: Double = 0.0,
     val workedDays: Float = 0f
 )

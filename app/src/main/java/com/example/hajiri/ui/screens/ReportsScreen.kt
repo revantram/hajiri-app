@@ -303,6 +303,18 @@ fun ReportsScreen(
                                                     fontWeight = FontWeight.Medium
                                                 )
                                             }
+                                            if (sb.previousPendingAmount > 0.0) {
+                                                Text(
+                                                    text = if (sb.advanceAmount <= 0.0 && sb.totalEarnings > 0.0) {
+                                                        "कमाई ₹${DateUtils.formatInr(sb.totalEarnings)} • पिछला +₹${DateUtils.formatInr(sb.previousPendingAmount)}"
+                                                    } else {
+                                                        "💼 +₹${DateUtils.formatInr(sb.previousPendingAmount)} पिछला बाकी जुड़ा"
+                                                    },
+                                                    fontSize = 10.sp,
+                                                    color = palette.otAmber,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
                                         }
                                     }
                                     Text(

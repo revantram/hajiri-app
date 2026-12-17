@@ -741,6 +741,21 @@ fun HomeScreen(
                                                         overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
+                                                if (sb.previousPendingAmount > 0.0) {
+                                                    val prevLine = if (sb.advanceAmount <= 0.0 && sb.totalEarnings > 0.0) {
+                                                        "कमाई ₹${DateUtils.formatInr(sb.totalEarnings)} • पिछला बाकी +₹${DateUtils.formatInr(sb.previousPendingAmount)}"
+                                                    } else {
+                                                        "💼 पिछला बाकी +₹${DateUtils.formatInr(sb.previousPendingAmount)} जुड़ा"
+                                                    }
+                                                    Text(
+                                                        text = prevLine,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = palette.otAmber,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                             }
                                         }
                                         Column(horizontalAlignment = Alignment.End) {
@@ -750,7 +765,7 @@ fun HomeScreen(
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = sColor
                                             )
-                                            if (sb.advanceAmount > 0.0) {
+                                            if (sb.advanceAmount > 0.0 || sb.previousPendingAmount > 0.0) {
                                                 Text(
                                                     text = "बाकी हिसाब",
                                                     fontSize = 9.sp,
@@ -797,7 +812,11 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "💼 पिछला बाकी (${stats.previousMonthTitle})",
+                                text = if (stats.previousMonthsPendingCount > 1) {
+                                    "💼 पिछला बाकी (${stats.previousMonthsPendingCount} माह)"
+                                } else {
+                                    "💼 पिछला बाकी (${stats.previousMonthTitle})"
+                                },
                                 fontSize = 12.sp,
                                 color = palette.textMuted,
                                 fontWeight = FontWeight.Medium
