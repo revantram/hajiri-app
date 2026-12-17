@@ -2541,7 +2541,15 @@
         });
       }
 
-      await getRedirectResult(auth).catch(() => null);
+      try {
+        await getRedirectResult(auth);
+      } catch (redirErr) {
+        if (redirErr?.code === 'auth/unauthorized-domain') {
+          showToast('⚠️ Firebase Console में revantram.github.io को Authorized Domain में जोड़ें');
+        } else if (redirErr?.code) {
+          showToast(`⚠️ लॉगिन त्रुटि: ${redirErr.code}`);
+        }
+      }
 
       if (interactive && !auth.currentUser) {
         const provider = new GoogleAuthProvider();
@@ -2563,7 +2571,8 @@
             showToast('⚠️ Firebase Console में revantram.github.io को Authorized Domain में जोड़ें');
             return;
           }
-          throw authErr;
+          showToast(`⚠️ लॉगिन त्रुटि: ${code || authErr?.message || 'अज्ञात त्रुटि'}`);
+          return;
         }
       }
     } catch (err) {
