@@ -2689,7 +2689,11 @@
 
   async function syncRestoreAllToCloud() {
     if (!firebaseRuntime.connected || !firebaseRuntime.user) return;
-    await syncSaveSettings();
+    const { db, user, helpers } = firebaseRuntime;
+    const settSnap = await helpers.getDoc(helpers.doc(db, 'users', user.uid, 'settings', 'default')).catch(() => null);
+    if (!settSnap || !settSnap.exists()) {
+      await syncSaveSettings();
+    }
     const tasks = [];
     Object.keys(state.attendance).forEach((dk) => tasks.push(syncSaveDay(dk)));
     state.advances.forEach((adv) => tasks.push(syncSaveAdvance(adv)));
