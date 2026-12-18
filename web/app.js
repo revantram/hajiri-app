@@ -1893,16 +1893,6 @@
       let chosenCat = 'tools';
       openModal('💸 नया खर्च जोड़ें', `
         <div class="field-group">
-          <label class="field-label">कैटेगरी</label>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;" id="exp-cats">
-            ${EXPENSE_CATEGORIES.map((c) => `
-              <button type="button" class="site-chip" data-ecat="${c.id}" style="border-color:${c.id === chosenCat ? c.color : 'var(--divider)'};background:${c.id === chosenCat ? `${c.color}28` : 'var(--field-bg)'};color:var(--text-primary);">
-                <span>${c.emoji}</span><span>${c.label}</span>
-              </button>
-            `).join('')}
-          </div>
-        </div>
-        <div class="field-group">
           <label class="field-label" for="exp-amt">राशि (₹) *</label>
           <input id="exp-amt" class="field-input" type="number" inputmode="decimal" placeholder="जैसे: 250">
         </div>
