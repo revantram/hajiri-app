@@ -1830,7 +1830,23 @@
       return { ...cat, total: amt, count: catEntries.length };
     }).filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
 
+    const user = firebaseRuntime.user;
     container.innerHTML = `
+      ${firebaseRuntime.connected && user ? `
+        <div class="glass-card" style="margin-bottom:12px;">
+          <div class="section-row" style="align-items:flex-start;margin-bottom:8px;">
+            <div>
+              <div style="font-size:17px;font-weight:900;color:var(--text-primary);">${escapeHtml(user.displayName || 'हाजिरी यूजर')}</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">${escapeHtml(user.email || '')}</div>
+            </div>
+            <span class="badge-accent" style="background:rgba(16,185,129,0.16);color:#047857;border-color:rgba(16,185,129,0.35);">● क्लाउड सिंक ✓</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;margin-bottom:10px;">
+            आपकी सभी हाजिरी, खर्च और लेनदेन Firebase क्लाउड में सुरक्षित हैं।
+          </div>
+          <button type="button" class="btn-secondary" id="top-signout-btn" style="color:var(--expense-red);border-color:rgba(239,68,68,0.28);">🚪 लॉगआउट</button>
+        </div>
+      ` : ''}
       <div class="glass-card">
         <div class="section-row">
           <div>
@@ -1983,7 +1999,23 @@
     const personList = Array.from(personMap.values());
     const visibleEntries = filter === 'all' ? sorted : sorted.filter((x) => x.type === filter);
 
+    const user = firebaseRuntime.user;
     container.innerHTML = `
+      ${firebaseRuntime.connected && user ? `
+        <div class="glass-card" style="margin-bottom:12px;">
+          <div class="section-row" style="align-items:flex-start;margin-bottom:8px;">
+            <div>
+              <div style="font-size:17px;font-weight:900;color:var(--text-primary);">${escapeHtml(user.displayName || 'हाजिरी यूजर')}</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">${escapeHtml(user.email || '')}</div>
+            </div>
+            <span class="badge-accent" style="background:rgba(16,185,129,0.16);color:#047857;border-color:rgba(16,185,129,0.35);">● क्लाउड सिंक ✓</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;margin-bottom:10px;">
+            आपकी सभी हाजिरी, खर्च और लेनदेन Firebase क्लाउड में सुरक्षित हैं।
+          </div>
+          <button type="button" class="btn-secondary" id="top-signout-btn" style="color:var(--expense-red);border-color:rgba(239,68,68,0.28);">🚪 लॉगआउट</button>
+        </div>
+      ` : ''}
       <div class="glass-card">
         <div class="section-row" style="margin-bottom:8px;">
           <span class="section-title">🤝 लेनदेन खाता</span>
@@ -2157,7 +2189,23 @@
       `हाथ में आएगा: ₹${formatInr(st.netTakeHome)}`
     ].filter(Boolean).join('\n');
 
+    const user = firebaseRuntime.user;
     container.innerHTML = `
+      ${firebaseRuntime.connected && user ? `
+        <div class="glass-card" style="margin-bottom:12px;">
+          <div class="section-row" style="align-items:flex-start;margin-bottom:8px;">
+            <div>
+              <div style="font-size:17px;font-weight:900;color:var(--text-primary);">${escapeHtml(user.displayName || 'हाजिरी यूजर')}</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">${escapeHtml(user.email || '')}</div>
+            </div>
+            <span class="badge-accent" style="background:rgba(16,185,129,0.16);color:#047857;border-color:rgba(16,185,129,0.35);">● क्लाउड सिंक ✓</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;margin-bottom:10px;">
+            आपकी सभी हाजिरी, खर्च और लेनदेन Firebase क्लाउड में सुरक्षित हैं।
+          </div>
+          <button type="button" class="btn-secondary" id="top-signout-btn" style="color:var(--expense-red);border-color:rgba(239,68,68,0.28);">🚪 लॉगआउट</button>
+        </div>
+      ` : ''}
       <div class="glass-card">
         <div class="section-row">
           <div>
@@ -2277,7 +2325,23 @@
     const activeSite = getActiveSite();
     const currentTheme = state.settings.themeStyle;
 
+    const user = firebaseRuntime.user;
     container.innerHTML = `
+      ${firebaseRuntime.connected && user ? `
+        <div class="glass-card" style="margin-bottom:12px;">
+          <div class="section-row" style="align-items:flex-start;margin-bottom:8px;">
+            <div>
+              <div style="font-size:17px;font-weight:900;color:var(--text-primary);">${escapeHtml(user.displayName || 'हाजिरी यूजर')}</div>
+              <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;">${escapeHtml(user.email || '')}</div>
+            </div>
+            <span class="badge-accent" style="background:rgba(16,185,129,0.16);color:#047857;border-color:rgba(16,185,129,0.35);">● क्लाउड सिंक ✓</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);line-height:1.45;margin-bottom:10px;">
+            आपकी सभी हाजिरी, खर्च और लेनदेन Firebase क्लाउड में सुरक्षित हैं।
+          </div>
+          <button type="button" class="btn-secondary" id="top-signout-btn" style="color:var(--expense-red);border-color:rgba(239,68,68,0.28);">🚪 लॉगआउट</button>
+        </div>
+      ` : ''}
       <div class="glass-card">
         <div class="section-row" style="margin-bottom:10px;">
           <span class="section-title">💼 वेतन सेटिंग (${escapeHtml(activeSite.name)})</span>
@@ -2366,6 +2430,16 @@
     `;
 
     document.getElementById('set-sites-btn').onclick = openSitesModal;
+    const topSignoutBtn = document.getElementById('top-signout-btn');
+    if (topSignoutBtn) {
+      topSignoutBtn.onclick = async () => {
+        if (firebaseRuntime.signOut) {
+          await firebaseRuntime.signOut();
+          showToast('साइन आउट हो गया');
+          render();
+        }
+      };
+    }
     document.getElementById('set-mode-m').onclick = () => {
       commit((s) => {
         const site = getActiveSite(s.settings);
