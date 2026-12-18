@@ -8,7 +8,7 @@
   const IDB_KEY = 'primary';
 
   const FIREBASE_DEFAULTS = {
-    apiKey: 'AIzaSyAQNwneEymxcbolY1_Lw8PnhD9y-JqA3zU',
+    apiKey: 'AIzaSyAlxOtJ7yEZ7SUOPNv0Jjzu8wUiPQl_D_c',
     appId: '1:478230294415:web:8b9f8e97f1c9b84cb7a5fa',
     projectId: 'my-project-1561995505669',
     authDomain: 'my-project-1561995505669.firebaseapp.com',
