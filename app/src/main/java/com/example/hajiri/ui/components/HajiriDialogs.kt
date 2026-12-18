@@ -925,7 +925,7 @@ fun AddAdvanceDialog(
         LiquidGlassDialogCard(contentPadding = 24.dp) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "💳 एडवांस / उधार जोड़ें",
+                    text = "💳 दिए गए पैसे जोड़ें",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary

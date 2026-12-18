@@ -1143,7 +1143,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text(text = "💳 एडवांस / उधार", fontSize = 13.sp, color = palette.textSecondary, fontWeight = FontWeight.Bold)
+                            Text(text = "💳 दिए गए पैसे", fontSize = 13.sp, color = palette.textSecondary, fontWeight = FontWeight.Bold)
                             Text(
                                 text = "₹${DateUtils.formatInr(stats.totalAdvance)}",
                                 fontSize = 22.sp,
@@ -1160,7 +1160,7 @@ fun HomeScreen(
                             minHeight = 44.dp,
                             modifier = Modifier.testTag("open_advance_modal_btn")
                         ) {
-                            Text("+ एडवांस जोड़ें", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("+ दिए गए पैसे जोड़ें", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
 

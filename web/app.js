@@ -910,7 +910,7 @@
       <option value="${escapeHtml(s.id)}" ${s.id === selectedSiteId ? 'selected' : ''}>${escapeHtml(s.name)}</option>
     `).join('');
 
-    openModal('💳 नया एडवांस / उधार', `
+    openModal('💳 दिए गए पैसे जोड़ें', `
       ${sites.length > 1 ? `
         <div class="field-group">
           <label class="field-label" for="adv-site">🏗️ किस साइट से पैसे लिए?</label>
@@ -1689,10 +1689,10 @@
       <div class="glass-card">
         <div class="section-row" style="margin-bottom:10px;">
           <div>
-            <div class="section-title">💳 एडवांस / उधार</div>
+            <div class="section-title">💳 दिए गए पैसे</div>
             <strong style="font-size:21px;color:var(--expense-red);">₹${formatInr(homeStats.totalAdvance)}</strong>
           </div>
-          <button type="button" class="btn-primary btn-sm" id="open-adv-btn" style="width:auto;background:var(--expense-red);">+ एडवांस जोड़ें</button>
+          <button type="button" class="btn-primary btn-sm" id="open-adv-btn" style="width:auto;background:var(--expense-red);">+ दिए गए पैसे जोड़ें</button>
         </div>
         ${monthAdvances.length === 0 ? `<div class="section-sub">इस महीने कोई एडवांस दर्ज नहीं है</div>` : `
           <div class="item-list">
