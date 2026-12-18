@@ -1370,13 +1370,30 @@
         <div class="brand-icon"><img src="./icons/apple-touch-icon.png" alt="Hajiri"></div>
         <h1 class="brand-title">हाजिरी</h1>
       </div>
-      <div class="header-actions">
+      <div class="header-actions" style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="pill-btn" id="header-refresh-btn" aria-label="ऐप रिफ्रेश करें" title="ऐप रिफ्रेश करें" style="padding:6px 10px;">
+          <span>🔄</span>
+        </button>
         <button type="button" class="pill-btn" id="header-sync-pill" aria-label="सिंक स्थिति">
           <span class="status-dot ${firebaseRuntime.connected ? '' : 'offline'}"></span>
           <span>${syncLabel}</span>
         </button>
       </div>
     `;
+    document.getElementById('header-refresh-btn').onclick = async () => {
+      showToast('🔄 ऐप रिफ्रेश हो रहा है...');
+      try {
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        }
+      } catch (_) {}
+      window.location.reload();
+    };
     document.getElementById('header-sync-pill').onclick = () => {
       if (!firebaseRuntime.connected && isOnline) {
         const cfg = getEffectiveFirebaseConfig();
