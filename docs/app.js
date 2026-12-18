@@ -2621,6 +2621,11 @@
     firebaseRuntime.unsubs.forEach((u) => u());
     firebaseRuntime.unsubs = [];
 
+    const onSnapErr = (err) => {
+      console.error('Firestore listener error:', err);
+      showToast(`⚠️ डेटा लोड त्रुटि: ${err?.code || err?.message || 'अज्ञात'}`);
+    };
+
     const uSett = onSnapshot(doc(db, 'users', uid, 'settings', 'default'), (snap) => {
       if (!snap.exists()) return;
       const d = snap.data();
@@ -2628,7 +2633,7 @@
       applyTheme(state.settings.themeStyle);
       persistState(state);
       render();
-    });
+    }, onSnapErr);
 
     const uAtt = onSnapshot(collection(db, 'users', uid, 'attendance'), (snap) => {
       const next = {};
