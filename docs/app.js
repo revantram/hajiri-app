@@ -2091,7 +2091,7 @@
     document.getElementById('add-tx-btn').onclick = () => {
       let type = 'given';
       openModal('🤝 नया लेनदेन जोड़ें', `
-        <div class="segment-row" style="margin-bottom:12px;">
+        <div class="segment-row" style="margin-bottom:12px;display:none;">
           <button type="button" class="segment-btn active" id="tx-type-given">दिए / उधार दिए</button>
           <button type="button" class="segment-btn" id="tx-type-received">लिए / जमा किए</button>
         </div>
@@ -2347,7 +2347,7 @@
           <span class="section-title">💼 वेतन सेटिंग (${escapeHtml(activeSite.name)})</span>
           <button type="button" class="badge-accent" id="set-sites-btn">साइट्स बदलें ›</button>
         </div>
-        <div class="segment-row" style="margin-bottom:12px;">
+        <div class="segment-row" style="margin-bottom:12px;display:none;">
           <button type="button" class="segment-btn ${activeSite.wageMode === 'monthly' ? 'active' : ''}" id="set-mode-m">मासिक वेतन</button>
           <button type="button" class="segment-btn ${activeSite.wageMode === 'daily' ? 'active' : ''}" id="set-mode-d">दिन की हाजिरी</button>
         </div>
@@ -2359,12 +2359,12 @@
           <label class="field-label" for="set-daily">प्रति दिन मजदूरी (₹)</label>
           <input id="set-daily" class="field-input" type="number" inputmode="decimal" value="${activeSite.dailyWage}">
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div style="display:grid;grid-template-columns:1fr;gap:10px;">
           <div class="field-group">
             <label class="field-label" for="set-ot">ओवरटाइम ₹/घंटा</label>
             <input id="set-ot" class="field-input" type="number" inputmode="decimal" value="${activeSite.otRate}">
           </div>
-          <div class="field-group">
+          <div class="field-group" style="display:none;">
             <label class="field-label" for="set-wd">कार्यदिवस (1–31)</label>
             <input id="set-wd" class="field-input" type="number" inputmode="numeric" min="1" max="31" value="${activeSite.workDays}">
           </div>
