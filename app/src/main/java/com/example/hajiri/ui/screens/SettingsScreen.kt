@@ -419,40 +419,11 @@ fun SettingsScreen(
                     modifier = Modifier.testTag("open_sites_settings_btn")
                 )
 
-                HorizontalDivider(color = palette.divider)
-
-                SettingsOptionRow(
-                    iconText = "💼",
-                    iconBg = palette.otAmberBg,
-                    title = "पिछले महीने के बाकी",
-                    subtitle = "बकाया या आंशिक भुगतान (Partial Paid) दर्ज करें",
-                    valueText = "देखें",
-                    onClick = { viewModel.showPrevBalanceDialog.value = true },
-                    modifier = Modifier.testTag("open_prev_balance_settings_btn")
-                )
-
-                HorizontalDivider(color = palette.divider)
-
-                SettingsOptionRow(
-                    iconText = "🧩",
-                    iconBg = palette.statusGreenBg,
-                    title = "होम स्क्रीन विजेट जोड़ें",
-                    subtitle = "ऐप खोले बिना 1-टैप में P / A / HD लगाएं",
-                    valueText = "पिन करें",
-                    onClick = {
-                        val requested = HajiriWidgetManager.requestPinWidget(context)
-                        if (requested) {
-                            viewModel.showMessage("🧩 होम स्क्रीन विजेट पिन करने का पॉपअप खोला गया")
-                        } else {
-                            viewModel.showMessage("📱 होम स्क्रीन दबाकर रखें → Widgets → हाजिरी जोड़ें")
-                        }
-                    },
-                    modifier = Modifier.testTag("pin_widget_settings_btn")
-                )
             }
         }
 
-        // Daily Attendance Reminder Card
+        // Daily Attendance Reminder Card (hidden)
+        if (false) {
         GlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -632,6 +603,7 @@ fun SettingsScreen(
             }
         }
 
+        }
         // Auto Update Quick Card (Single unified section)
         GlassCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -841,7 +813,8 @@ fun SettingsScreen(
         }
 
 
-        // Share App Link (iOS & Android)
+        // Share App Link (iOS & Android) - hidden
+        if (false) {
         val clipboardManager = LocalClipboardManager.current
         val appShareUrl = "https://revantram.github.io/hajiri-app/"
 
@@ -940,6 +913,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
 
         // Shared Offline/Cloud Backup Transfer (Android <-> Web/iOS)
