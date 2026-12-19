@@ -2559,7 +2559,8 @@
         { initializeApp, getApps },
         {
           getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
-          getRedirectResult, signOut, onAuthStateChanged
+          getRedirectResult, signOut, onAuthStateChanged,
+          setPersistence, browserLocalPersistence
         },
         {
           initializeFirestore, persistentLocalCache, doc, collection,
@@ -2581,6 +2582,7 @@
       });
 
       const auth = getAuth(app);
+      await setPersistence(auth, browserLocalPersistence).catch(() => {});
       let db = firebaseRuntime.db;
       if (!db) {
         try {
