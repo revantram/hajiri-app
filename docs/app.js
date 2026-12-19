@@ -2585,16 +2585,8 @@
       await setPersistence(auth, browserLocalPersistence).catch(() => {});
       let db = firebaseRuntime.db;
       if (!db) {
-        try {
-          db = initializeFirestore(
-            app,
-            { localCache: persistentLocalCache() },
-            FIREBASE_DEFAULTS.databaseId
-          );
-        } catch (_) {
-          const { getFirestore } = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js');
-          db = getFirestore(app, FIREBASE_DEFAULTS.databaseId);
-        }
+        const { getFirestore } = await import('https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js');
+        db = getFirestore(app, FIREBASE_DEFAULTS.databaseId);
       }
 
       firebaseRuntime.auth = auth;
